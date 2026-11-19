@@ -578,6 +578,8 @@ func _ready() -> void:
 	# knockdown, the hero's intro and victory, breathing and turning steps. Presentation only (the
 	# rules, hit frames and cooldowns are untouched). "readable": false plays build 25's clips.
 	AnimLib.readable = (1 if bool(cfg["readable"]) else 0) if cfg.has("readable") else -1
+	# courier-anim-33: the Courier's authored stance and moves; "anim33": false is the kill switch (moves-fix-32's clips)
+	AnimLib.anim33 = (1 if bool(cfg["anim33"]) else 0) if cfg.has("anim33") else -1
 	FighterScript.soft_shadows = AnimLib.readable_now()
 	_ready_pose = bool(cfg.get("ready_pose", true))
 	hero = _spawn(str(cfg.get("hero_name", "You")), 0, int(cfg.get("hero_hp", HERO_HP)), Color(0.3, 0.75, 0.35), Vector3(0.3, 0, 3.6), PI, "hero")

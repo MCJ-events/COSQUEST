@@ -6491,11 +6491,8 @@
      "knockdown": "R_Knockdown",
      "death": "CMU_Fall_Back",
      "sprint": "R_Sprint",
-     "run": "FA_Run",
-     "idle": "R_Idle",
-     "walk": "FA_Walk",
-     "run_stop": "FA_RunStop",
-     "skill_whirl": "FA_Whirl"
+     "run": "R_Jog",
+     "idle": "R_Idle"
     },
     "heavy": {
      "attack_3": "R_Atk3_k",
@@ -6641,7 +6638,7 @@
     "R_Sprint": 6.176,
     "R_Sprint_u": 5.275
    },
-   "clips_in_library": 59,
+   "clips_in_library": 60,
    "arm_droop": 0.9,
    "arm_free_deg": 14.0,
    "clip_meta": {
@@ -6697,6 +6694,23 @@
      "spin": true,
      "own_arms": true,
      "source": "Forge animator (courier-anim-33, 19 Nov 2026): authored on the shipped Courier in Blender, key poses from Wale's references, retargeted with tools/anim/retarget.py; whirl: a coil, 360 degrees on the left ball while the right foot steps round twice, the off arm tucked"
+    },
+    "FA_Stance": {
+     "src": "FA_Stance",
+     "lib": "fa",
+     "frames": 91,
+     "fps": 30.0,
+     "own_arms": true,
+     "source": "Forge animator (courier-anim-33, 19 Nov 2026): the fight stance after Wale's note (\"the character is leaning forward\"): upright spine and pelvis, the weight over the feet, a slight knee bend, the chest up, the sword in a mid guard; a 3 s breathing loop"
+    }
+   },
+   "pick_33": {
+    "blade": {
+     "idle": "FA_Stance",
+     "walk": "FA_Walk",
+     "run": "FA_Run",
+     "run_stop": "FA_RunStop",
+     "skill_whirl": "FA_Whirl"
     }
    }
   },

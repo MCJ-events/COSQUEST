@@ -4,7 +4,7 @@ set -e
 W=$HOME/cq-work/courier-anim-33; cd $W
 BPY=$HOME/cq-work/tools/blender-dl/blender-4.2.9-linux-x64/4.2/python/bin/python3.11
 rm -f out/fa_courier33.glb out/fa_courier33.glb.events.json
-for m in walk run stop whirl; do python3 gen/$m.py final 2>&1 | grep -E "^(measure|tear|wrist|OP|FA|export)" | cut -c1-400; done
+for m in walk run stop whirl stance; do python3 gen/$m.py final 2>&1 | grep -E "^(measure|tear|wrist|OP|FA|export)" | cut -c1-400; done
 python3 gen/mkspec.py
 gen/ret.sh $W/lib/forge_courier_lod1.glb ret_lod1 | cut -c1-200
 gen/ret.sh $W/lib/forge_courier_lod0.glb ret_lod0 | cut -c1-200

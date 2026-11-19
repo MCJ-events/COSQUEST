@@ -33,9 +33,9 @@ BODY = [
     (10, [0.00, -0.030, -0.062], 9.0, (8, 26), (4, 24), 26),
     (14, [0.005, 0.012, -0.034], 1.5, (-8, 16), (-6, 16), 40),
     (19, [0.00, -0.012, -0.055], 6.5, (4, 20), (2, 20), 32),
-    (25, [0.00, 0.004, -0.040], 3.5, (-2, 16), (-2, 16), 36),
-    (31, [0.00, -0.002, -0.046], 4.8, (1, 17), (0, 17), 34),
-    (36, [0.00, 0.000, -0.044], 4.5, (0, 17), (0, 17), 34),
+    (25, [0.00, 0.004, -0.040], 3.0, (8, 40), (14, 46), [-0.15, -0.75, 0.4]),
+    (31, [0.00, -0.002, -0.047], 2.4, (15, 60), (25, 70), [-0.12, -0.57, 0.81]),
+    (36, [0.00, 0.000, -0.045], 2.0, (16, 62), (26, 72), [-0.12, -0.55, 0.83]),   # ends in the fight stance's guard
 ]
 # the left leg's step up beside the right (FK while it is in the air): frame, thigh, knee, foot pitch
 L_STEP = [(6, -18, 46, -30), (8, 6, 58, -14), (10, 14, 22, 2)]
@@ -71,8 +71,12 @@ def build(bake, final):
         ops.append({"op": "aim", "frame": f, "bones": aims, **({"hips": hips} if hips is not None else {})})
         if f in bodyk:
             ops.append({"op": "pose", "frame": f, "bones": {"LeftHand": [8, -30, 4]}})
-            e = math.radians(bodyk[f][5])
-            ops.append({"op": "blade", "frame": f, "dir": [-P["blade_out"], -math.cos(e), -math.sin(e)], "max_deg": P["wrist_max"]})
+            bd = bodyk[f][5]
+            if isinstance(bd, list):
+                ops.append({"op": "blade", "frame": f, "dir": bd, "max_deg": P["wrist_max"], "twist_max": 40, "twist_min": -10})
+            else:
+                e = math.radians(bd)
+                ops.append({"op": "blade", "frame": f, "dir": [-P["blade_out"], -math.cos(e), -math.sin(e)], "max_deg": P["wrist_max"]})
     ops.append({"op": "interp", "type": "bezier", "easing": "auto"})
     x0 = HIPS_REST[0]
     plants = [("R", 1, F1), ("L", -2, 4), ("L", 11, F1)]

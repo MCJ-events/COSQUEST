@@ -260,7 +260,8 @@ const STOP_CUT: float = 0.2
 ## this body) is played without the arm droop or the arm tuck, which exist to take back the stock clips' arms held
 ## out from the body; on an authored walk or run they would cancel the arm swing.
 func _own_arms() -> bool:
-	return bool((timing.get(state, {}) as Dictionary).get("own_arms", false)) and clips.has(state)
+	var st: String = "idle" if state == "_" else state
+	return bool((timing.get(st, {}) as Dictionary).get("own_arms", false)) and clips.has(st)
 
 
 ## courier-anim-33: a walk or run whose planted feet are authored exactly ("own_feet": its plants travel at the
@@ -1145,7 +1146,8 @@ func update(dt: float, speed_now: float, dead: bool) -> void:
 			p = p.duplicate()
 			p["spine_lean"] = float(p.get("spine_lean", 0.0)) + STOP_LEAN * stop_env()
 		# realism round 2: wound up for the next blow while an opponent is in reach
-		_ready_w = lerpf(_ready_w, 1.0 if (ready and not dead and state in READY_STATES) else 0.0, 1.0 - exp(-dt * READY_RATE))
+		# courier-anim-33: an authored stance or walk ("own_arms") already holds the guard: the ready layer stays off
+		_ready_w = lerpf(_ready_w, 1.0 if (ready and not dead and state in READY_STATES and not (fid and _own_arms())) else 0.0, 1.0 - exp(-dt * READY_RATE))
 		if _ready_w > 0.01:
 			p = p.duplicate()
 			for rk: String in READY_POSE:

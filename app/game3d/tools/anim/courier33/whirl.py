@@ -5,7 +5,8 @@ Choreography: a coil to his left with the sword drawn across the body and the hi
 turn (seen from above, as the game's whirl ring turns) of a full 360 on the ball of the left foot while the right
 foot steps round twice (lands behind at half turn, then back to its place), the sword arm out to the right at
 waist height sweeping the blade round, the off arm tucked to the chest (never out to a T), the head spotting
-ahead of the body; a small overshoot past the front, then the recovery to the stance in the tail.
+ahead of the body; a small overshoot past the front, then the recovery to the stance in the tail. It starts
+and ends in the fight stance (stance.py: upright, weight over the feet, the sword in a mid guard).
 
   python3 whirl.py <round> [render]
 """
@@ -24,7 +25,7 @@ S = W + "/sess/whirl"
 F0, F1 = 1, 30
 OUT = 16
 
-P = dict(l_ball=[0.145, -0.135], r_ankle=[-0.15, 0.03], wrist_max=50.0, twist_max=75.0, twist_min=-5.0)
+P = dict(l_ball=[0.161, -0.252], r_ankle=[-0.17, 0.08], wrist_max=50.0, twist_max=75.0, twist_min=-5.0)
 if os.path.exists(S + "_params.json"):
     P.update(json.load(open(S + "_params.json")))
 
@@ -32,14 +33,14 @@ if os.path.exists(S + "_params.json"):
 YAW = {1: 0, 2: 10, 3: 26, 4: 22, 5: -6, 6: -52, 7: -104, 8: -158, 9: -210, 10: -256, 11: -296, 12: -328, 13: -350,
        14: -363, 15: -367, 16: -365, 18: -362, 21: -360, 30: -360}
 # hips height, lean (deg fwd), spine extra twist (deg), orbit radius share
-HZ = {1: -0.03, 3: -0.075, 5: -0.085, 8: -0.095, 11: -0.09, 13: -0.085, 15: -0.1, 17: -0.09, 21: -0.06, 25: -0.04, 30: -0.035}
-LEAN = {1: 4, 3: 10, 6: 12, 11: 12, 14: 15, 16: 13, 21: 7, 30: 4.5}
+HZ = {1: -0.045, 3: -0.075, 5: -0.085, 8: -0.095, 11: -0.09, 13: -0.085, 15: -0.1, 17: -0.09, 21: -0.06, 25: -0.05, 30: -0.045}
+LEAN = {1: 2, 3: 10, 6: 12, 11: 12, 14: 15, 16: 13, 21: 5, 30: 2}
 TWIST = {1: 0, 3: 22, 5: 6, 7: -14, 10: -18, 13: -16, 15: -10, 17: -2, 21: 0, 30: 0}
 ORBIT = {1: 1.0, 4: 0.85, 7: 0.55, 12: 0.55, 15: 0.8, 21: 1.0, 30: 1.0}
 # arms in the chest's frame: frame -> (left (swing, out, elbow), right (swing, out, elbow), blade local dir)
 ARMS = {
-    1: ((0, 9, 18), (-2, 13, 14), (-0.2, -0.8, -0.6)),
-    2: ((6, 12, 60), (20, -12, 46), (0.35, -0.2, -0.92)),          # the blade drops and crosses on its way into the coil
+    1: ((16, 12, 62), (26, 14, 72), (-0.12, -0.55, 0.83)),     # the fight stance's guard (stance.py)
+    2: ((13, 13, 82), (20, -12, 46), (0.35, -0.2, -0.92)),          # the blade drops and crosses on its way into the coil
     3: ((10, 14, 100), (34, -38, 72), (0.45, 0.85, -0.2)),       # coil: sword across the body to his left, blade back
     5: ((14, 12, 112), (26, 30, 40), (-0.6, 0.2, -0.05)),
     7: ((16, 10, 118), (12, 72, 18), (-0.35, -0.9, 0.05)),       # spin: arm out to the right, blade sweeping
@@ -47,8 +48,8 @@ ARMS = {
     13: ((16, 10, 116), (14, 74, 16), (-0.3, -0.92, 0.02)),
     15: ((14, 10, 104), (28, 52, 22), (0.15, -0.97, -0.08)),      # follow-through past the front
     17: ((10, 10, 80), (24, 36, 30), (0.0, -0.9, -0.35)),
-    21: ((4, 9, 40), (8, 20, 24), (-0.25, -0.8, -0.55)),
-    30: ((0, 9, 18), (-2, 13, 14), (-0.2, -0.8, -0.6)),
+    21: ((12, 11, 56), (22, 16, 60), (-0.2, -0.7, 0.4)),
+    30: ((16, 12, 62), (26, 14, 72), (-0.12, -0.55, 0.83)),
 }
 HANDFIX = None
 HF0, HF1 = 1, 6
