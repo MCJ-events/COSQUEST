@@ -6491,8 +6491,11 @@
      "knockdown": "R_Knockdown",
      "death": "CMU_Fall_Back",
      "sprint": "R_Sprint",
-     "run": "R_Jog",
-     "idle": "R_Idle"
+     "run": "FA_Run",
+     "idle": "R_Idle",
+     "walk": "FA_Walk",
+     "run_stop": "FA_RunStop",
+     "skill_whirl": "FA_Whirl"
     },
     "heavy": {
      "attack_3": "R_Atk3_k",
@@ -6638,7 +6641,7 @@
     "R_Sprint": 6.176,
     "R_Sprint_u": 5.275
    },
-   "clips_in_library": 55,
+   "clips_in_library": 59,
    "arm_droop": 0.9,
    "arm_free_deg": 14.0,
    "clip_meta": {
@@ -6654,6 +6657,47 @@
     "base": "R_Idle",
     "body": "CMU_Idle",
     "seam": 0.4
+   },
+   "own_clips": {
+    "FA_Walk": {
+     "src": "FA_Walk",
+     "lib": "fa",
+     "frames": 33,
+     "fps": 30.0,
+     "ground_speed_per_hip": 1.36,
+     "own_arms": true,
+     "source": "Forge animator (courier-anim-33, 19 Nov 2026): authored on the shipped Courier in Blender, key poses from Wale's references, retargeted with tools/anim/retarget.py; walk: heel strike, foot roll and toe-off, arms swinging against the legs, the sword carried low",
+     "own_feet": true
+    },
+    "FA_Run": {
+     "src": "FA_Run",
+     "lib": "fa",
+     "frames": 21,
+     "fps": 30.0,
+     "ground_speed_per_hip": 5.005,
+     "own_arms": true,
+     "source": "Forge animator (courier-anim-33, 19 Nov 2026): authored on the shipped Courier in Blender, key poses from Wale's references, retargeted with tools/anim/retarget.py; run at the hero's 4.6 m/s: full extension at push-off, a flight phase, arm pump",
+     "own_feet": true
+    },
+    "FA_RunStop": {
+     "src": "FA_RunStop",
+     "lib": "fa",
+     "frames": 36,
+     "fps": 30.0,
+     "own_arms": true,
+     "source": "Forge animator (courier-anim-33, 19 Nov 2026): authored on the shipped Courier in Blender, key poses from Wale's references, retargeted with tools/anim/retarget.py; run stop: braking step, the trunk carrying on, the back foot stepping up, a decaying settle"
+    },
+    "FA_Whirl": {
+     "src": "FA_Whirl",
+     "lib": "fa",
+     "frames": 30,
+     "fps": 30.0,
+     "out": 15,
+     "tail": 14,
+     "spin": true,
+     "own_arms": true,
+     "source": "Forge animator (courier-anim-33, 19 Nov 2026): authored on the shipped Courier in Blender, key poses from Wale's references, retargeted with tools/anim/retarget.py; whirl: a coil, 360 degrees on the left ball while the right foot steps round twice, the off arm tucked"
+    }
    }
   },
   "forge_kade": {

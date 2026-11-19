@@ -40,7 +40,22 @@ static func data() -> Dictionary:
 		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA_JSON))
 		if d is Dictionary:
 			_data = d
+			_own_clips(_data)
 	return _data
+
+
+## courier-anim-33: clips a character carries in its own entry (anim_clips.json characters.<key>.own_clips: the
+## authored clips that live only in that character's library) are added to the clip table when the data loads.
+## A name the table already has keeps the table's entry.
+static func _own_clips(d: Dictionary) -> void:
+	var clips: Dictionary = d.get("clips", {})
+	for k: String in (d.get("characters", {}) as Dictionary):
+		var oc: Variant = ((d["characters"] as Dictionary)[k] as Dictionary).get("own_clips", {})
+		if not (oc is Dictionary):
+			continue
+		for c: String in (oc as Dictionary):
+			if not clips.has(c):
+				clips[c] = (oc as Dictionary)[c]
 
 
 ## Registers the clip library of a character that is NOT inside the pck (a Forge catalogue

@@ -1,0 +1,258 @@
+--- /home/engineer/forge-anim-code/game/app/game3d/tools/forge_animator/bl_tools.py	2026-11-17 03:07:42.508434651 +0000
++++ /home/engineer/cq-work/courier-anim-33/tools/forge_animator/bl_tools.py	2026-11-19 18:53:43.511505131 +0000
+@@ -208,6 +208,11 @@
+     G0 = pose.globals_of(pose.rest)
+     out = {}
+     saved = {pb.name: (pb.rotation_quaternion.copy(), pb.location.copy()) for pb in a.pose.bones}
++    # courier-anim-33: the rest must be the rest. With a plant's leg IK on at the current frame, pb.matrix had the
++    # IK's leg in it, and every exported leg pose was off by that (feet tilted and floating in the clip library)
++    muted = [(c, c.mute) for pb in a.pose.bones for c in pb.constraints]
++    for c, _m in muted:
++        c.mute = True
+     for pb in a.pose.bones:
+         pb.rotation_quaternion = (1, 0, 0, 0)
+         pb.location = (0, 0, 0)
+@@ -218,6 +223,8 @@
+         Wb = pb.matrix                    # armature space: the fighter's own placement never leaks into clips
+         Gg = MCONV @ Matrix(G0[g.names.index(pb.name)].tolist())
+         out[pb.name] = Wb.inverted() @ Gg
++    for c, m_ in muted:
++        c.mute = m_
+     for pb in a.pose.bones:
+         pb.rotation_quaternion, pb.location = saved[pb.name]
+     bpy.context.view_layer.update()
+@@ -372,8 +379,9 @@
+     piv = o.get("pivot", "")
+     toe_off = Vector(m["leg"][s]["toe"])
+     if "toe" in piv:                              # heel lifts about the ball over the last 3 frames
+-        for k, ang in enumerate((10, 22, 35)):
+-            f = f1 - 2 + k
++        tas = list(o.get("toe_angles", (10, 22, 35)))     # courier-anim-33: the heel lift per frame, configurable
++        for k, ang in enumerate(tas):
++            f = f1 - (len(tas) - 1) + k
+             q = Quaternion((1, 0, 0), math.radians(ang)) @ flat     # toe down about the ball (+X rotation tips -Y down)
+             ball = Vector((xy[0], xy[1] + v * (f - f0) / FPS, z)) + flat @ (rest_q.inverted() @ toe_off)
+             e.rotation_quaternion = q
+@@ -381,7 +389,7 @@
+             e.keyframe_insert("location", frame=f)
+             e.keyframe_insert("rotation_quaternion", frame=f)
+     if "heel" in piv:                             # toes come down about the heel over the first 2 frames
+-        for k, ang in enumerate((20, 8)):
++        for k, ang in enumerate(o.get("heel_angles", (20, 8))):
+             f = f0 + k
+             e.rotation_quaternion = Quaternion((1, 0, 0), math.radians(-ang)) @ flat   # toe up, heel on the ground
+             e.keyframe_insert("rotation_quaternion", frame=f)
+@@ -793,6 +801,8 @@
+     rigs = json.loads(sc["fa_meta"]).get("rigs", {})
+     hs = [Vector(r["rest"]["Hips"]) for w, r in rigs.items() if r.get("rest")]
+     hips = sum(hs, Vector()) / max(1, len(hs)) if hs else Vector(m["rest"]["Hips"])
++    if o.get("center"):                                   # courier-anim-33: frame a part (the feet, the blade)
++        hips = Vector(o["center"]) + Vector((0, 0, 0.1))
+     view = o.get("view", "side")
+     yaw = {"side": 90, "front": 0, "three_quarter": 45, "back": 180, "game": 35}.get(view, 90)
+     if view == "game" and "elev_deg" not in o:
+@@ -1360,6 +1370,204 @@
+     return {"outfit_meshes": n}
+ 
+ 
++
++def op_prop_game(o):
++    """courier-anim-33: the weapon held exactly as the game holds it: the weapon pack (+Y tip, +Z edge, grip at
++    the origin, glTF) on the hand bone through the game's clip grip (attach.json characters.<key>.clip_grips.<class>:
++    bone + a column-major 4x4 in the hand's glTF frame). Args: glb (the pack), matrix (16 numbers), bone, scale."""
++    a = arm()
++    m = json.loads(bpy.context.scene["fa_meta"])
++    hand = o.get("bone", "RightHand")
++    g = Glb(m["rigs"][WHO]["glb"])
++    conv = _conv_table(a, g)
++    sc = bpy.context.scene
++    before = set(bpy.data.objects.keys())
++    bpy.ops.import_scene.gltf(filepath=o["glb"])
++    new = [bpy.data.objects[k] for k in bpy.data.objects.keys() if k not in before]
++    meshes = [ob for ob in new if ob.type == "MESH"]
++    bpy.ops.object.select_all(action="DESELECT")
++    for ob in meshes:
++        ob.select_set(True)
++    bpy.context.view_layer.objects.active = meshes[0]
++    if len(meshes) > 1:
++        bpy.ops.object.join()
++    w = bpy.context.view_layer.objects.active
++    bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
++    for ob in new:
++        if ob.name in bpy.data.objects and ob != w and ob.type != "MESH":
++            bpy.data.objects.remove(ob)
++    bpy.ops.object.select_all(action="DESELECT")
++    w.select_set(True)
++    bpy.context.view_layer.objects.active = w
++    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
++    k = float(o.get("scale", 1.0))
++    mt = [float(x) for x in o["matrix"]]
++    grip = Matrix([[mt[c * 4 + r] for c in range(4)] for r in range(4)])
++    w.name = "PROP_%s_R" % WHO
++    pb = a.pose.bones[hand]
++    w.parent = a
++    w.parent_type = "BONE"
++    w.parent_bone = hand
++    w.matrix_parent_inverse = Matrix.Identity(4)
++    tail_off = Matrix.Translation(Vector((0, pb.bone.length, 0)))
++    S = Matrix.Diagonal((k, k, k, 1.0))
++    w.matrix_basis = tail_off.inverted() @ conv[hand] @ grip @ MCONV.inverted() @ S
++    V = np.array([list(v.co) for v in w.data.vertices])
++    length = float(V[:, 2].max()) if abs(V[:, 2].max()) >= abs(V[:, 2].min()) else float(V[:, 2].min())
++    t = bpy.data.objects.new("TIP_" + WHO, None)
++    sc.collection.objects.link(t)
++    t.parent = w
++    t.location = Vector((0, 0, length))
++    m["rigs"][WHO]["prop"] = {"obj": w.name, "length": abs(length), "hand": hand, "axis": 2, "sign": 1.0 if length > 0 else -1.0}
++    sc["fa_meta"] = json.dumps(m)
++    bpy.context.view_layer.update()
++    return {"prop": w.name, "length_m": round(abs(length) * k, 3), "tip_world": [round(x, 3) for x in t.matrix_world.translation],
++            "hand_world": [round(x, 3) for x in (a.matrix_world @ pb.head)]}
++
++
++
++def op_blade(o):
++    """courier-anim-33: key the sword hand so the blade (hand to TIP) points along `dir` (world) at `frame`: the
++    hand's local rotation is reset, then turned by the shortest arc about the wrist. Returns the wrist angle."""
++    a = arm()
++    f = int(o["frame"])
++    frame_set(f)
++    hand = o.get("bone", "RightHand")
++    pb = a.pose.bones[hand]
++    pb.rotation_quaternion = (1, 0, 0, 0)
++    bpy.context.view_layer.update()
++    aw = a.matrix_world
++    want = Vector(o["dir"]).normalized()
++    twist = 0.0
++    if o.get("twist_max"):
++        # first the forearm turns about its own length (pronation / supination) as far as it helps, up to twist_max
++        fa = pb.parent
++        ax = ((aw @ fa.tail) - (aw @ fa.head)).normalized()
++        tip = bpy.data.objects["TIP_" + WHO].matrix_world.translation.copy()
++        cur = (tip - (aw @ pb.head)).normalized()
++        c1 = (cur - ax * cur.dot(ax))
++        w1 = (want - ax * want.dot(ax))
++        if c1.length > 1e-4 and w1.length > 1e-4:
++            c1.normalize()
++            w1.normalize()
++            ang = math.atan2(ax.dot(c1.cross(w1)), c1.dot(w1))
++            lim = math.radians(float(o["twist_max"]))
++            lo_ = math.radians(float(o.get("twist_min", -float(o["twist_max"]))))   # one-sided: no flip between frames
++            ang = max(lo_, min(lim, ang))
++            twist = math.degrees(ang)
++            Mf = aw @ fa.matrix
++            hf = aw @ fa.head
++            Mn = Matrix.Translation(hf) @ Quaternion(ax, ang).to_matrix().to_4x4() @ Matrix.Translation(-hf) @ Mf
++            fa.matrix = aw.inverted() @ Mn
++            bpy.context.view_layer.update()
++            fa.keyframe_insert("rotation_quaternion", frame=f)
++    tip = bpy.data.objects["TIP_" + WHO].matrix_world.translation.copy()
++    head = aw @ pb.head
++    cur = (tip - head).normalized()
++    q = cur.rotation_difference(want)
++    full = math.degrees(q.angle)
++    if o.get("max_deg") and full > float(o["max_deg"]):      # a wrist only bends so far: stop short of the aim
++        ax, ang = q.to_axis_angle()
++        q = Quaternion(ax, math.radians(float(o["max_deg"])))
++    M = aw @ pb.matrix
++    Mn = Matrix.Translation(head) @ q.to_matrix().to_4x4() @ Matrix.Translation(-head) @ M
++    pb.matrix = aw.inverted() @ Mn
++    bpy.context.view_layer.update()
++    pb.keyframe_insert("rotation_quaternion", frame=f)
++    return {"frame": f, "wrist_deg": round(math.degrees(q.angle), 1), "wanted_deg": round(full, 1), "twist_deg": round(twist, 1)}
++
++
++
++def op_pivot(o):
++    """courier-anim-33: a foot turning on its ball (a spin's pivot): the ball held at `ball` [x, y] on the floor
++    from start to end, the heel up `lift` degrees (a list per frame, or one number), the foot's yaw per frame
++    (`yaw_deg`: a list from start to end, + = counter-clockwise from above). IK on, blended in/out like plant."""
++    a = arm()
++    m = meta()
++    s = o["foot"]
++    up, lo, ft, toe = FEET[s]
++    e = bpy.data.objects[ik_name(s)]
++    c = a.pose.bones[lo].constraints["IK_foot"]
++    cr = a.pose.bones[ft].constraints["FOOT_flat"]
++    f0, f1 = int(o["start"]), int(o["end"])
++    n = f1 - f0 + 1
++    yaws = o["yaw_deg"] if isinstance(o["yaw_deg"], list) else [float(o["yaw_deg"])] * n
++    lifts = o.get("lift", 25.0)
++    lifts = lifts if isinstance(lifts, list) else [float(lifts)] * n
++    assert len(yaws) == n and len(lifts) == n, "yaw_deg and lift need one value per frame"
++    z = m["ground_z"] + m["leg"][s]["ankle_h"]
++    rest_q = Quaternion(e["rest_q"])
++    toe_local = rest_q.inverted() @ Vector(m["leg"][s]["toe"])
++    blend = int(o.get("blend", 2))
++    act = ensure_action(a)
++    fc = act.fcurves.find('pose.bones["%s"].constraints["IK_foot"].influence' % lo)
++    held_before = fc is not None and fc.evaluate(f0 - 1) > 0.99
++    held_after = fc is not None and fc.evaluate(f1 + 1) > 0.99
++    keys = [(f0, 1.0), (f1, 1.0)]
++    if not held_before:
++        keys.insert(0, (f0 - blend, 0.0))
++    if not held_after:
++        keys.append((f1 + blend, 0.0))
++    if fc is not None:
++        for k in [k for k in fc.keyframe_points if f0 - blend < k.co.x < f1 + blend and k.co.y < 0.99]:
++            fc.keyframe_points.remove(k)
++    for f, inf in keys:
++        c.influence = inf
++        c.keyframe_insert("influence", frame=f)
++        cr.influence = inf
++        cr.keyframe_insert("influence", frame=f)
++    prev = None
++    for i in range(n):
++        f = f0 + i
++        yq = Quaternion((0, 0, 1), math.radians(yaws[i]))
++        flat = yq @ rest_q
++        side_ax = yq @ Vector((1, 0, 0))
++        q = Quaternion(side_ax, math.radians(lifts[i])) @ flat
++        if prev is not None and q.dot(prev) < 0:
++            q.negate()
++        prev = q.copy()
++        ball = Vector((o["ball"][0], o["ball"][1], z + (flat @ toe_local).z))
++        e.rotation_quaternion = q
++        e.location = ball - q @ toe_local
++        e.keyframe_insert("location", frame=f)
++        e.keyframe_insert("rotation_quaternion", frame=f)
++    return {"foot": s, "frames": [f0, f1], "ball": o["ball"]}
++
++
++def op_quat_fix(o):
++    """courier-anim-33: make every quaternion curve continuous (a key and the one before it in the same
++    hemisphere), so a big turn keyed frame by frame (a spin) never interpolates the long way round."""
++    a = arm()
++    act = ensure_action(a)
++    n = 0
++    objs = [act] + [ob.animation_data.action for ob in bpy.data.objects if ob.type == "EMPTY" and ob.animation_data and ob.animation_data.action]
++    for ac in objs:
++        groups = {}
++        for fc in ac.fcurves:
++            if fc.data_path.endswith("rotation_quaternion"):
++                groups.setdefault(fc.data_path, {})[fc.array_index] = fc
++        for path, comps in groups.items():
++            if len(comps) != 4:
++                continue
++            frames = sorted({k.co.x for fc in comps.values() for k in fc.keyframe_points})
++            prev = None
++            for fr in frames:
++                q = [comps[i].evaluate(fr) for i in range(4)]
++                if prev is not None and sum(q[i] * prev[i] for i in range(4)) < 0:
++                    for i in range(4):
++                        for k in comps[i].keyframe_points:
++                            if abs(k.co.x - fr) < 1e-3:
++                                k.co.y = -k.co.y
++                                k.handle_left.y = -k.handle_left.y
++                                k.handle_right.y = -k.handle_right.y
++                    q = [-x for x in q]
++                    n += 1
++                prev = q
++            for fc in comps.values():
++                fc.update()
++    return {"flipped": n}
++
++
+ OPS = {k[3:]: v for k, v in globals().items() if k.startswith("op_")}
+ 
+ 
