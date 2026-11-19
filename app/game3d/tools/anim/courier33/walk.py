@@ -28,8 +28,8 @@ STANCE = 17       # frames from heel strike to the end of the toe-off
 P = dict(strike_y=-0.27, foot_x=0.105,
          hip_strike=-0.040, hip_load=-0.056, hip_mid=-0.014, hip_late=-0.024, hip_sway=0.022,
          pel_yaw=6.0, pel_drop=4.0, lean=6.5, lean_bob=1.2,
-         swing_l=22.0, swing_r=14.0,
-         blade_down=38.0, blade_k=6.0, blade_out=0.15, wrist_max=42.0,
+         swing_l=22.0, swing_r=20.0,
+         blade_down=38.0, blade_k=6.0, blade_out=0.32, wrist_max=42.0,
          toe=[8, 18, 30, 44], toe_sign=-1.0, heel=[22, 13, 5])
 if os.path.exists(S + "_params.json"):
     P.update(json.load(open(S + "_params.json")))
@@ -86,7 +86,7 @@ def build(bake, final):
             al = math.cos(2 * math.pi * (ph - 2) / N)       # +1: left arm fully forward (two frames after the right strike)
             el = math.cos(2 * math.pi * (ph - 4) / N)       # the forearms trail two frames more
             aims.update(arm("Left", 3 + P["swing_l"] * al, 9, 18 + 10 * el, fore_out=4))
-            aims.update(arm("Right", -2 - P["swing_r"] * al, 13, 10 - 6 * el, fore_out=8))
+            aims.update(arm("Right", -2 - P["swing_r"] * al, 16, 12 - 8 * el, fore_out=10))   # round 3: a real swing, the blade out past the shin
         ops.append({"op": "aim", "frame": f, "bones": aims, **({"hips": hips} if hips else {})})
         if body_key:
             yaw = P["pel_yaw"] * math.cos(2 * math.pi * (ph - 1) / N)

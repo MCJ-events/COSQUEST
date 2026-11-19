@@ -22,8 +22,25 @@ from gait import HIPS_REST, arm, leg, up  # noqa: E402
 RND = sys.argv[1]
 RENDER = len(sys.argv) > 2
 S = W + "/sess/whirl"
-F0, F1 = 1, 30
+F0, F1 = 1, 34
 OUT = 16
+
+# courier-anim-33 round 3 (19 Nov): the wind-up was 3 frames. The game gives the whirl 0.5 s (fight.gd SKILL_LEN, rules,
+# untouched); inside it the coil now takes 6 frames and the spin ends facing front at frame 15, and the overshoot and
+# settle play in the tail (frames past 16 play only while he stands still). Tables below are authored on the old
+# 30-frame timeline and moved onto the new one by RM.
+_RM = [(-4, -4), (1, 1), (3, 5), (5, 7), (13, 15), (16, 19), (21, 25), (30, 34), (40, 44)]
+
+
+def RM(f):
+    for (a, x), (b, y) in zip(_RM, _RM[1:]):
+        if a <= f <= b:
+            return int(round(x + (y - x) * (f - a) / float(b - a)))
+    return f
+
+
+def _rmt(tab):
+    return {RM(k): v for k, v in tab.items()}
 
 P = dict(l_ball=[0.161, -0.252], r_ankle=[-0.17, 0.08], wrist_max=50.0, twist_max=75.0, twist_min=-5.0)
 if os.path.exists(S + "_params.json"):
@@ -52,11 +69,16 @@ ARMS = {
     30: ((16, 12, 62), (26, 14, 72), (-0.12, -0.55, 0.83)),
 }
 HANDFIX = None
-HF0, HF1 = 1, 6
+HF0, HF1 = 1, 8
 TWIST_RANGE = {1: (15, 30), 2: (20, 30), 3: (32, 40), 4: (44, 55), 5: (56, 66), 6: (62, 75)}
 # the right leg's two steps (FK while it is in the air): frame -> (thigh, knee, foot pitch, out)
 R_SWING = {5: (0, 50, -4, 0.2), 6: (12, 64, -10, 0.35), 7: (6, 56, -6, 0.3),
            10: (2, 50, -6, 0.3), 11: (12, 62, -10, 0.35), 12: (10, 40, 2, 0.25)}
+
+
+YAW = _rmt(YAW)
+HZ, LEAN, TWIST, ORBIT, ARMS, TWIST_RANGE, R_SWING = (_rmt(HZ), _rmt(LEAN), _rmt(TWIST), _rmt(ORBIT), _rmt(ARMS),
+                                                     _rmt(TWIST_RANGE), _rmt(R_SWING))
 
 
 def interp(tab, f):
@@ -143,24 +165,24 @@ def build(bake, final):
     ops.append({"op": "interp", "type": "bezier", "easing": "auto"})
     # feet: the left turns on its ball through the spin, flat before and after; the right steps twice
     x0 = HIPS_REST[0]
-    plants = [("L", F0 - 2, 2), ("L", 3, 14), ("L", 15, F1 + 2), ("R", F0 - 2, 4), ("R", 8, 9), ("R", 13, F1 + 2)]
-    ops.append({"op": "plant", "foot": "L", "start": F0 - 2, "end": 2, "blend": 1})
-    yl = [yaw_at(f) * 1.0 for f in range(3, 15)]
+    plants = [("L", F0 - 2, 4), ("L", 5, 16), ("L", 17, F1 + 2), ("R", F0 - 2, 6), ("R", 10, 11), ("R", 15, F1 + 2)]
+    ops.append({"op": "plant", "foot": "L", "start": F0 - 2, "end": 4, "blend": 1})
+    yl = [yaw_at(f) * 1.0 for f in range(5, 17)]
     lift = [10, 22, 28, 30, 30, 30, 30, 30, 28, 22, 12, 4]
-    ops.append({"op": "pivot", "foot": "L", "start": 3, "end": 14, "ball": lb, "yaw_deg": yl, "lift": lift, "blend": 1})
-    ops.append({"op": "plant", "foot": "L", "start": 15, "end": F1 + 2, "blend": 1})
+    ops.append({"op": "pivot", "foot": "L", "start": 5, "end": 16, "ball": lb, "yaw_deg": yl, "lift": lift, "blend": 1})
+    ops.append({"op": "plant", "foot": "L", "start": 17, "end": F1 + 2, "blend": 1})
     # the left toes stay on the floor while the foot turns on its ball
-    for i, f in enumerate(range(3, 15)):
+    for i, f in enumerate(range(5, 17)):
         ops.append({"op": "pose", "frame": f, "bones": {"LeftToeBase": [-lift[i], 0, 0]}})
-    ops.append({"op": "pose", "frame": 2, "bones": {"LeftToeBase": [0, 0, 0]}})
-    ops.append({"op": "pose", "frame": 15, "bones": {"LeftToeBase": [0, 0, 0]}})
+    ops.append({"op": "pose", "frame": 4, "bones": {"LeftToeBase": [0, 0, 0]}})
+    ops.append({"op": "pose", "frame": 17, "bones": {"LeftToeBase": [0, 0, 0]}})
     ra = P["r_ankle"]
-    ops.append({"op": "plant", "foot": "R", "start": F0 - 2, "end": 4, "at": [ra[0], ra[1]], "pivot": "toe", "toe_angles": [6, 14], "blend": 1})
+    ops.append({"op": "plant", "foot": "R", "start": F0 - 2, "end": 6, "at": [ra[0], ra[1]], "pivot": "toe", "toe_angles": [6, 14], "blend": 1})
     # first step: lands behind him at half turn, placed by turning its start spot round the left ball
     rel = [ra[0] - lb[0], ra[1] - lb[1]]
     p1 = rz(rel + [0], -190)
-    ops.append({"op": "plant", "foot": "R", "start": 8, "end": 9, "at": [lb[0] + p1[0] * 0.95, lb[1] + p1[1] * 0.95], "yaw_deg": -190, "blend": 1})
-    ops.append({"op": "plant", "foot": "R", "start": 13, "end": F1 + 2, "at": [ra[0], ra[1]], "pivot": "heel", "heel_angles": [8, 2], "blend": 1})
+    ops.append({"op": "plant", "foot": "R", "start": 10, "end": 11, "at": [lb[0] + p1[0] * 0.95, lb[1] + p1[1] * 0.95], "yaw_deg": -190, "blend": 1})
+    ops.append({"op": "plant", "foot": "R", "start": 15, "end": F1 + 2, "at": [ra[0], ra[1]], "pivot": "heel", "heel_angles": [8, 2], "blend": 1})
     ops.append({"op": "quat_fix"})
     if not final:
         ops.append({"op": "get_pose", "frame": HF0, "bones": ["RightHand"]})
@@ -174,8 +196,8 @@ def build(bake, final):
         for v in ("side", "front", "three_quarter"):
             ops.append({"op": "playblast", "out": S + "/%s_%s" % (RND, v), "view": v})
         ops.append({"op": "playblast", "out": S + "/%s_top" % RND, "view": "front", "elev_deg": 80, "scale": 3.0})
-    ops.append({"op": "mark", "name": "wind_up", "frame": 3})
-    ops.append({"op": "mark", "name": "swing_start", "frame": 6})
+    ops.append({"op": "mark", "name": "wind_up", "frame": 5})
+    ops.append({"op": "mark", "name": "swing_start", "frame": 8})
     ops.append({"op": "mark", "name": "hold_end", "frame": OUT})
     out = W + "/out/fa_courier33.glb"
     ops.append({"op": "export", "library": out if os.path.exists(out) else LOD1, "clip": "FA_Whirl", "out_glb": out, "fps": 60, "inplace": False})

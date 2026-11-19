@@ -6638,7 +6638,7 @@
     "R_Sprint": 6.176,
     "R_Sprint_u": 5.275
    },
-   "clips_in_library": 60,
+   "clips_in_library": 62,
    "arm_droop": 0.9,
    "arm_free_deg": 14.0,
    "clip_meta": {
@@ -6687,13 +6687,13 @@
     "FA_Whirl": {
      "src": "FA_Whirl",
      "lib": "fa",
-     "frames": 30,
+     "frames": 34,
      "fps": 30.0,
      "out": 15,
-     "tail": 14,
+     "tail": 18,
      "spin": true,
      "own_arms": true,
-     "source": "Forge animator (courier-anim-33, 19 Nov 2026): authored on the shipped Courier in Blender, key poses from Wale's references, retargeted with tools/anim/retarget.py; whirl: a coil, 360 degrees on the left ball while the right foot steps round twice, the off arm tucked"
+     "source": "Forge animator (courier-anim-33, 19 Nov 2026): authored on the shipped Courier in Blender, key poses from Wale's references, retargeted with tools/anim/retarget.py; whirl: a 6-frame coil inside the game 0.5 s, 360 degrees on the left ball while the right foot steps round twice, the off arm tucked; the overshoot and settle play in the tail"
     },
     "FA_Stance": {
      "src": "FA_Stance",
@@ -6702,6 +6702,28 @@
      "fps": 30.0,
      "own_arms": true,
      "source": "Forge animator (courier-anim-33, 19 Nov 2026): the fight stance after Wale's note (\"the character is leaning forward\"): upright spine and pelvis, the weight over the feet, a slight knee bend, the chest up, the sword in a mid guard; a 3 s breathing loop"
+    },
+    "FA_Chop": {
+     "src": "FA_Chop",
+     "lib": "fa",
+     "frames": 32,
+     "fps": 30.0,
+     "contact": 10,
+     "out": 19,
+     "tail": 12,
+     "own_arms": true,
+     "source": "Forge animator (courier-anim-33, 19 Nov 2026): authored on the shipped Courier, from and back to the fight stance; attack 3, the chop: wind-up with the weight back, a step and a knee drop into the hit, the blade leading, follow-through towards the floor"
+    },
+    "FA_Slam": {
+     "src": "FA_Slam",
+     "lib": "fa",
+     "frames": 40,
+     "fps": 30.0,
+     "contact": 15,
+     "out": 27,
+     "tail": 12,
+     "own_arms": true,
+     "source": "Forge animator (courier-anim-33, 19 Nov 2026): authored on the shipped Courier, from and back to the fight stance; SPLIT, the leap slam: a deep crouch, 6 frames in the air, the blade leading down, the contact on landing with a squash"
     }
    },
    "pick_33": {
@@ -6710,7 +6732,9 @@
      "walk": "FA_Walk",
      "run": "FA_Run",
      "run_stop": "FA_RunStop",
-     "skill_whirl": "FA_Whirl"
+     "skill_whirl": "FA_Whirl",
+     "attack_3": "FA_Chop",
+     "skill_split": "FA_Slam"
     }
    }
   },

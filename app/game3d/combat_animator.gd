@@ -256,6 +256,11 @@ var _blend_max: float = 0.25             # the next dead blend's longest (STOP_B
 ## carry and settle above: a braking step, the trunk carrying on, the back foot stepping up, then the settle. Any step
 ## (speed over STOP_CUT) or action ends it at once; the game's movement and rules are untouched.
 const STOP_CUT: float = 0.2
+## courier-anim-33 round 3: the first step out of the stance slid 20 to 50 cm (the stance's feet were blended into the walk or
+## run while the body already moved, with nothing holding them). For this long after a walk or run starts from a stand,
+## foot_lock keeps pinning (it holds the planted feet and steps them to the clip's feet), then the authored plants take over.
+const OWN_FEET_PIN_IN: float = 0.4
+var _own_in_t: float = 9.0
 ## courier-anim-33: a clip whose metadata says "own_arms" (an authored clip, its arm swing and sword carry made for
 ## this body) is played without the arm droop or the arm tuck, which exist to take back the stock clips' arms held
 ## out from the body; on an authored walk or run they would cancel the arm swing.
@@ -264,12 +269,15 @@ func _own_arms() -> bool:
 	return bool((timing.get(st, {}) as Dictionary).get("own_arms", false)) and clips.has(st)
 
 
-## courier-anim-33: a walk or run whose planted feet are authored exactly ("own_feet": its plants travel at the
-## clip's ground_speed_per_hip, heel strike to toe-off, and the game plays it at speed / that ground speed) is not
-## pinned by foot_lock.gd: the pin holds the ankle where the foot touched, which fights an authored heel-to-toe roll
-## (the ankle rises and moves about the ball), and the hips sink to let the held leg reach (a lunge in every step).
+## courier-anim-33: a clip whose planted feet are authored exactly ("own_feet") is not pinned by foot_lock.gd: a walk or
+## run (its plants travel at the clip's ground_speed_per_hip, heel strike to toe-off, and the game plays it at speed / that
+## ground speed), and a one-shot whose feet step on their own (the chop's step into the hit, the split slam's leap and
+## landing). The pin holds the ankle where the foot touched, which fights an authored heel-to-toe roll and a step (the
+## foot stays behind, then takes a procedural step late), and the hips sink to let the held leg reach.
 func _own_feet() -> bool:
-	return state in LOCO and bool((timing.get(state, {}) as Dictionary).get("own_feet", false)) and clips.has(state)
+	if state in LOCO and _own_in_t < OWN_FEET_PIN_IN:
+		return false    # the first steps out of a stand: pinned while the stance blends into the walk or run (OWN_FEET_PIN_IN)
+	return bool((timing.get(state, {}) as Dictionary).get("own_feet", false)) and clips.has(state)
 
 ## fid29 combat (build 29): on the mid and high tiers (the fighter's look "real", and "fid_combat" unless it is
 ## false) the animator installs, in bind():
@@ -738,6 +746,8 @@ func play(st: String, game_len: float = 0.0, hit_at: float = -1.0, blend: float 
 	var was: String = state
 	if was == "_" and _after != "":
 		was = _after
+	if st in LOCO and not (was in LOCO):
+		_own_in_t = 0.0
 	_after = ""
 	state = st
 	t = 0.0
@@ -1014,6 +1024,7 @@ func update(dt: float, speed_now: float, dead: bool) -> void:
 	_speed_now = speed_now
 	if not frozen:
 		t += dt
+		_own_in_t += dt
 	if _flinch_t >= 0.0 and (not frozen or _flinch_t < FLINCH_IN):
 		_flinch_t += dt
 		if _flinch_t > FLINCH_IN + FLINCH_OUT:

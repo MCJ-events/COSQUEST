@@ -43,5 +43,25 @@
   ],
   "loop": true,
   "source": "Forge animator (courier-anim-33): fight stance, upright, weight over the feet"
+ },
+ "FA_Chop": {
+  "src": "FA_Chop",
+  "lib": "fa",
+  "classes": [
+   "sword"
+  ],
+  "strike": true,
+  "contact": 10,
+  "source": "Forge animator (courier-anim-33): chop, wind-up, step and knee drop, follow-through"
+ },
+ "FA_Slam": {
+  "src": "FA_Slam",
+  "lib": "fa",
+  "classes": [
+   "sword"
+  ],
+  "strike": true,
+  "contact": 15,
+  "source": "Forge animator (courier-anim-33): leap slam, crouch, air, squash"
  }
 }

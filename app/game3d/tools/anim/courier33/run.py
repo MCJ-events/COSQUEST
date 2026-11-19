@@ -29,8 +29,8 @@ STANCE = 5        # frames from the strike to the end of the push-off (6 planted
 P = dict(strike_y=-0.28, foot_x=0.085,
          hip_strike=-0.055, hip_down=-0.088, hip_push=-0.045, hip_air=-0.006, hip_sway=0.012,
          pel_yaw=8.0, pel_drop=3.0, lean=11.0, lean_bob=1.5,
-         swing_l=34.0, swing_r=16.0, elbow_l=82.0, elbow_r=34.0, r_base=-10.0,
-         blade_down=28.0, blade_out=0.22, wrist_max=45.0,
+         swing_l=26.0, swing_r=24.0, elbow_l=90.0, elbow_r=34.0, r_base=-12.0,
+         blade_down=28.0, blade_out=0.34, wrist_max=45.0,
          lhand=[10, -60, 0], toe=[12, 30, 50], toe_sign=-1.0, heel=[10, 3])
 if os.path.exists(S + "_params.json"):
     P.update(json.load(open(S + "_params.json")))
@@ -80,8 +80,8 @@ def build(bake, final):
                      "Neck": up(ln * 0.3), "Head": up(-3.0 - bob)})
         al = math.cos(2 * math.pi * (ph - 1) / N)        # +1: left arm forward, a frame after the right strike
         el = math.cos(2 * math.pi * (ph - 2) / N)        # the forearm trails one more
-        aims.update(arm("Left", -6 + P["swing_l"] * al, 10, P["elbow_l"] - 10 * el, fore_out=-6))
-        aims.update(arm("Right", P["r_base"] - P["swing_r"] * al, 16, P["elbow_r"] - 8 * el, fore_out=4))
+        aims.update(arm("Left", -16 + P["swing_l"] * al, 12, P["elbow_l"] - 6 * el, fore_out=-6))   # round 3: chest height, a tighter elbow
+        aims.update(arm("Right", P["r_base"] - P["swing_r"] * al, 19, P["elbow_r"] - 8 * el, fore_out=8))
         ops.append({"op": "aim", "frame": f, "bones": aims, "hips": hips})
         yaw2 = P["pel_yaw"] * math.cos(2 * math.pi * (ph - 1) / N)
         ops.append({"op": "pose", "frame": f, "add": True, "bones": {"Spine1": [0, -0.9 * yaw2, 0], "Spine2": [0, -1.2 * yaw2, 0],
