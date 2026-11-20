@@ -8,7 +8,8 @@ extends SceneTree
 ## 4. A live fight on high (the street, autoplay, "bot_pace" 3): before the clock the 2D VS card shows and no close shot
 ##    weighs in (the close weight 0, the camera no nearer the hero than build 30's nearest, LC_CLOSE_DIST); while the fight
 ##    runs the camera never comes nearer than that either; the effects are tamed (fx.gd fl_fx) and the bot is paced.
-##    Build 32: the hero's RAIN circle lands with a small tinted flash, a Guardian telegraph keeps its white one.
+##    Build 32: the hero's RAIN circle lands with a small tinted flash. courier-anim-33: a Guardian telegraph lands with a
+##    warm, soft-edged flash at FL_FX_BOSS_FLASH, not 0.8 of white.
 ## Prints "CQTEST PASS <name>" / "CQTEST FAIL <name> <why>", then "CQTEST done failures=N".
 
 const ArenaScript := preload("res://arena.gd")
@@ -118,8 +119,8 @@ func _process(_dt: float) -> bool:
 	return false
 
 
-## build 32: the hero's RAIN circle lands with a small flash in its own tint (fx.gd telegraph_land_own); a Guardian
-## telegraph keeps its white 0.8 flash.
+## build 32: the hero's RAIN circle lands with a small flash in its own tint (fx.gd telegraph_land_own); courier-anim-33:
+## a Guardian telegraph lands warm and soft (red-orange, flash_soft 1, at most 0.4 of the shader's flash).
 func _check_rain_flash(fx: Node) -> void:
 	var own: MeshInstance3D = fx.call("telegraph", Vector3.ZERO, 0.0, 2.6, 180.0, 0.8, Color(1.0, 0.29, 0.24))
 	fx.call("telegraph_land_own", own, Color("#FFD9C9"))
@@ -134,7 +135,12 @@ func _check_rain_flash(fx: Node) -> void:
 			fb = float(d.get("flash", -1.0))
 	var col: Color = (own.material_override as ShaderMaterial).get_shader_parameter("flash_col")
 	_check("rain_flash_tamed", fo > 0.0 and fo <= 0.25 and col.b < 0.9, "flash=%.2f col=%s" % [fo, str(col)])
-	_check("guardian_flash_kept", is_equal_approx(fb, 0.8), "flash=%.2f" % fb)
+	var bm := boss.material_override as ShaderMaterial
+	var bc: Color = bm.get_shader_parameter("flash_col")
+	var bs: float = float(bm.get_shader_parameter("flash_soft"))
+	_check("guardian_flash_tamed", fb > 0.15 and fb <= 0.4 and bc.r > 0.8 and bc.b < 0.3 and bs > 0.99,
+		"flash=%.2f col=%s soft=%.2f" % [fb, str(bc), bs])
+	_check("rain_flash_not_soft", float((own.material_override as ShaderMaterial).get_shader_parameter("flash_soft")) < 0.01)
 
 
 func _done() -> bool:

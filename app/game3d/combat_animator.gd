@@ -251,6 +251,33 @@ var _stop_t: float = -1.0
 var _stop_k: float = 0.0
 var _loco_speed: float = 0.0
 var _blend_max: float = 0.25             # the next dead blend's longest (STOP_BLEND for a stop)
+## courier-anim-33 (mid, high): a character with an authored run stop (state "run_stop", anim_clips.json
+## characters.<key>.pick_readable.<set>.run_stop) plays it when a run lets go of the stick, in place of the procedural
+## carry and settle above: a braking step, the trunk carrying on, the back foot stepping up, then the settle. Any step
+## (speed over STOP_CUT) or action ends it at once; the game's movement and rules are untouched.
+const STOP_CUT: float = 0.2
+## courier-anim-33 round 3: the first step out of the stance slid 20 to 50 cm (the stance's feet were blended into the walk or
+## run while the body already moved, with nothing holding them). For this long after a walk or run starts from a stand,
+## foot_lock keeps pinning (it holds the planted feet and steps them to the clip's feet), then the authored plants take over.
+const OWN_FEET_PIN_IN: float = 0.4
+var _own_in_t: float = 9.0
+## courier-anim-33: a clip whose metadata says "own_arms" (an authored clip, its arm swing and sword carry made for
+## this body) is played without the arm droop or the arm tuck, which exist to take back the stock clips' arms held
+## out from the body; on an authored walk or run they would cancel the arm swing.
+func _own_arms() -> bool:
+	var st: String = "idle" if state == "_" else state
+	return bool((timing.get(st, {}) as Dictionary).get("own_arms", false)) and clips.has(st)
+
+
+## courier-anim-33: a clip whose planted feet are authored exactly ("own_feet") is not pinned by foot_lock.gd: a walk or
+## run (its plants travel at the clip's ground_speed_per_hip, heel strike to toe-off, and the game plays it at speed / that
+## ground speed), and a one-shot whose feet step on their own (the chop's step into the hit, the split slam's leap and
+## landing). The pin holds the ankle where the foot touched, which fights an authored heel-to-toe roll and a step (the
+## foot stays behind, then takes a procedural step late), and the hips sink to let the held leg reach.
+func _own_feet() -> bool:
+	if state in LOCO and _own_in_t < OWN_FEET_PIN_IN:
+		return false    # the first steps out of a stand: pinned while the stance blends into the walk or run (OWN_FEET_PIN_IN)
+	return bool((timing.get(state, {}) as Dictionary).get("own_feet", false)) and clips.has(state)
 
 ## fid29 combat (build 29): on the mid and high tiers (the fighter's look "real", and "fid_combat" unless it is
 ## false) the animator installs, in bind():
@@ -719,6 +746,8 @@ func play(st: String, game_len: float = 0.0, hit_at: float = -1.0, blend: float 
 	var was: String = state
 	if was == "_" and _after != "":
 		was = _after
+	if st in LOCO and not (was in LOCO):
+		_own_in_t = 0.0
 	_after = ""
 	state = st
 	t = 0.0
@@ -995,6 +1024,7 @@ func update(dt: float, speed_now: float, dead: bool) -> void:
 	_speed_now = speed_now
 	if not frozen:
 		t += dt
+		_own_in_t += dt
 	if _flinch_t >= 0.0 and (not frozen or _flinch_t < FLINCH_IN):
 		_flinch_t += dt
 		if _flinch_t > FLINCH_IN + FLINCH_OUT:
@@ -1040,6 +1070,8 @@ func update(dt: float, speed_now: float, dead: bool) -> void:
 		player.speed_scale = 0.0
 	if in_tail and speed_now > 0.2:
 		length = t     # a step ends the tail: the walk takes over below
+	if state == "run_stop" and length > 0.0 and speed_now > STOP_CUT:
+		length = t     # courier-anim-33: a step ends the run stop: the walk or run takes over below
 	if length > 0.0 and t >= length and not (state in HOLD_LAST) and not in_tail and _tail > 0.01 and speed_now <= 0.2 and player != null and clips.has(state):
 		# anim-readable: the tail plays on at the clip's own speed
 		in_tail = true
@@ -1073,14 +1105,22 @@ func update(dt: float, speed_now: float, dead: bool) -> void:
 			want = state
 		if want != state:
 			_loco_t = 0.0
-		if fid and (state == "run" or state == "sprint") and want == "idle" and _loco_speed > 2.0 and clips.has("idle"):
+		var stop_clip: bool = fid and (state == "run" or state == "sprint") and want == "idle" and _loco_speed > 2.0 and clips.has("run_stop")
+		if stop_clip:
+			# courier-anim-33: the authored run stop plays at its own speed for its own length, then the idle
+			var sa: Animation = player.get_animation(clips["run_stop"]) if player != null else null
+			_loco_speed = 0.0
+			_blend_max = STOP_BLEND
+			if sa != null and play("run_stop", sa.length, -1.0, STOP_BLEND * 0.5):
+				want = "run_stop"
+		elif fid and (state == "run" or state == "sprint") and want == "idle" and _loco_speed > 2.0 and clips.has("idle"):
 			# moves-fix-32: the run stops with a carry and a settle (STOP_*)
 			_stop_t = 0.0
 			_stop_k = clampf(_loco_speed / STOP_FULL, 0.0, 1.2)
 			_blend_max = STOP_BLEND
 		_loco_speed = speed_now if state in LOCO else 0.0
 		walk_rate = _loco_rate(want if clips.has(want) else "walk", speed_now)
-		if want != state:
+		if want != state and want != "run_stop":
 			if not play(want, 0.0, -1.0, STOP_BLEND * 0.5 if _stop_t == 0.0 else -1.0):
 				# no clip for it: fall back to whichever locomotion clip exists
 				if player != null:
@@ -1105,7 +1145,8 @@ func update(dt: float, speed_now: float, dead: bool) -> void:
 		foot.floor_y = floor_y
 		foot.size = layer.frame_root.scale.y if layer != null and layer.frame_root != null else 1.0
 		foot.loco = state in LOCO or (legs_run and length > 0.0)
-		foot.pinning = (not (state in FOOT_OFF_STATES) or (fid and PIN_AFTER.has(state) and phase() >= float(PIN_AFTER[state])) or in_tail) and player != null
+		foot.pinning = (not (state in FOOT_OFF_STATES) or (fid and PIN_AFTER.has(state) and phase() >= float(PIN_AFTER[state])) or in_tail) and player != null \
+				and not (fid and _own_feet())
 	if _stop_t >= 0.0:
 		_stop_t += 0.0 if frozen else dt
 		if _stop_t > STOP_LEN or dead or not (state == "idle" or state == "_"):
@@ -1116,7 +1157,8 @@ func update(dt: float, speed_now: float, dead: bool) -> void:
 			p = p.duplicate()
 			p["spine_lean"] = float(p.get("spine_lean", 0.0)) + STOP_LEAN * stop_env()
 		# realism round 2: wound up for the next blow while an opponent is in reach
-		_ready_w = lerpf(_ready_w, 1.0 if (ready and not dead and state in READY_STATES) else 0.0, 1.0 - exp(-dt * READY_RATE))
+		# courier-anim-33: an authored stance or walk ("own_arms") already holds the guard: the ready layer stays off
+		_ready_w = lerpf(_ready_w, 1.0 if (ready and not dead and state in READY_STATES and not (fid and _own_arms())) else 0.0, 1.0 - exp(-dt * READY_RATE))
 		if _ready_w > 0.01:
 			p = p.duplicate()
 			for rk: String in READY_POSE:
@@ -1144,14 +1186,14 @@ func update(dt: float, speed_now: float, dead: bool) -> void:
 			for k: String in fl:
 				p[k] = float(p.get(k, 0.0)) + float(fl[k])
 		layer.pose = p
-		var dw: float = maxf(arm_droop, char_droop) if (state in DROOP_STATES and not dead) else 0.0
+		var dw: float = maxf(arm_droop, char_droop) if (state in DROOP_STATES and not dead and not (fid and _own_arms())) else 0.0
 		layer.droop_free = char_droop_free if char_droop > arm_droop else PoseLayer.DROOP_FREE
 		if no_bind and clips.is_empty() and state != "death":
 			dw = 1.0   # no clip at all: never the bind pose
 		_droop_now = lerpf(_droop_now, dw, 1.0 - exp(-dt * DROOP_RATE))
 		layer.arm_droop = _droop_now
 		if fid:
-			var tw: Vector2 = ARM_TUCK.get(state, Vector2.ZERO) if (clips.has(state) and length > 0.0 and not dead) else Vector2.ZERO
+			var tw: Vector2 = ARM_TUCK.get(state, Vector2.ZERO) if (clips.has(state) and length > 0.0 and not dead and not _own_arms()) else Vector2.ZERO
 			_tuck = _tuck.lerp(tw, 1.0 - exp(-dt * TUCK_RATE))
 			layer.droop_r = maxf(_droop_now, _tuck.x) if _tuck.x > 0.002 else -1.0
 			layer.droop_l = maxf(_droop_now, _tuck.y) if _tuck.y > 0.002 else -1.0

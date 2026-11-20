@@ -6638,7 +6638,7 @@
     "R_Sprint": 6.176,
     "R_Sprint_u": 5.275
    },
-   "clips_in_library": 55,
+   "clips_in_library": 62,
    "arm_droop": 0.9,
    "arm_free_deg": 14.0,
    "clip_meta": {
@@ -6654,6 +6654,88 @@
     "base": "R_Idle",
     "body": "CMU_Idle",
     "seam": 0.4
+   },
+   "own_clips": {
+    "FA_Walk": {
+     "src": "FA_Walk",
+     "lib": "fa",
+     "frames": 33,
+     "fps": 30.0,
+     "ground_speed_per_hip": 1.36,
+     "own_arms": true,
+     "source": "Forge animator (courier-anim-33, 19 Nov 2026): authored on the shipped Courier in Blender, key poses from Wale's references, retargeted with tools/anim/retarget.py; walk: heel strike, foot roll and toe-off, arms swinging against the legs, the sword carried low",
+     "own_feet": true
+    },
+    "FA_Run": {
+     "src": "FA_Run",
+     "lib": "fa",
+     "frames": 21,
+     "fps": 30.0,
+     "ground_speed_per_hip": 5.005,
+     "own_arms": true,
+     "source": "Forge animator (courier-anim-33, 19 Nov 2026): authored on the shipped Courier in Blender, key poses from Wale's references, retargeted with tools/anim/retarget.py; run at the hero's 4.6 m/s: full extension at push-off, a flight phase, arm pump",
+     "own_feet": true
+    },
+    "FA_RunStop": {
+     "src": "FA_RunStop",
+     "lib": "fa",
+     "frames": 36,
+     "fps": 30.0,
+     "own_arms": true,
+     "source": "Forge animator (courier-anim-33, 19 Nov 2026): authored on the shipped Courier in Blender, key poses from Wale's references, retargeted with tools/anim/retarget.py; run stop: braking step, the trunk carrying on, the back foot stepping up, a decaying settle"
+    },
+    "FA_Whirl": {
+     "src": "FA_Whirl",
+     "lib": "fa",
+     "frames": 34,
+     "fps": 30.0,
+     "out": 15,
+     "tail": 18,
+     "spin": true,
+     "own_arms": true,
+     "source": "Forge animator (courier-anim-33, 19 Nov 2026): authored on the shipped Courier in Blender, key poses from Wale's references, retargeted with tools/anim/retarget.py; whirl: a 6-frame coil inside the game 0.5 s, 360 degrees on the left ball while the right foot steps round twice, the off arm tucked; the overshoot and settle play in the tail"
+    },
+    "FA_Stance": {
+     "src": "FA_Stance",
+     "lib": "fa",
+     "frames": 91,
+     "fps": 30.0,
+     "own_arms": true,
+     "source": "Forge animator (courier-anim-33, 19 Nov 2026): the fight stance after Wale's note (\"the character is leaning forward\"): upright spine and pelvis, the weight over the feet, a slight knee bend, the chest up, the sword in a mid guard; a 3 s breathing loop"
+    },
+    "FA_Chop": {
+     "src": "FA_Chop",
+     "lib": "fa",
+     "frames": 32,
+     "fps": 30.0,
+     "contact": 10,
+     "out": 19,
+     "tail": 12,
+     "own_arms": true,
+     "source": "Forge animator (courier-anim-33, 19 Nov 2026): authored on the shipped Courier, from and back to the fight stance; attack 3, the chop: wind-up with the weight back, a step and a knee drop into the hit, the blade leading, follow-through towards the floor"
+    },
+    "FA_Slam": {
+     "src": "FA_Slam",
+     "lib": "fa",
+     "frames": 40,
+     "fps": 30.0,
+     "contact": 15,
+     "out": 27,
+     "tail": 12,
+     "own_arms": true,
+     "source": "Forge animator (courier-anim-33, 19 Nov 2026): authored on the shipped Courier, from and back to the fight stance; SPLIT, the leap slam: a deep crouch, 6 frames in the air, the blade leading down, the contact on landing with a squash"
+    }
+   },
+   "pick_33": {
+    "blade": {
+     "idle": "FA_Stance",
+     "walk": "FA_Walk",
+     "run": "FA_Run",
+     "run_stop": "FA_RunStop",
+     "skill_whirl": "FA_Whirl",
+     "attack_3": "FA_Chop",
+     "skill_split": "FA_Slam"
+    }
    }
   },
   "forge_kade": {
