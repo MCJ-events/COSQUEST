@@ -12,6 +12,7 @@ const Quest = require('../models/Quest');
 const Ticket = require('../models/Ticket');
 const User = require('../models/User');
 const QuestResult = require('../models/QuestResult');
+const QuestScore = require('../models/QuestScore');
 const notificationModel = require('../models/notificationModel');
 const { placeLabel } = require('../utils/events');
 const { recordAudit } = require('../utils/audit');
@@ -29,6 +30,21 @@ async function loadQuest(id) {
   const quest = await Quest.findById(id);
   if (!quest) fail(404, 'Quest not found.');
   return quest;
+}
+
+/**
+ * Each winner's verified points (QuestScore), or null when none were reported.
+ * The website's Publish button saves the places first (PUT), so the points must
+ * come from the scores, not from what the page sends (it sends none): without
+ * this the prizes lost the winners' points (simulation report, Test 13).
+ */
+async function withPoints(quest, winners) {
+  const scores = await QuestScore.find({ quest: quest._id, user: { $in: winners.map((w) => w.user) }, verified: true }).select('user points').lean();
+  const byUser = new Map(scores.map((s) => [String(s.user), s.points]));
+  return winners.map((w) => {
+    const plain = typeof w.toObject === 'function' ? w.toObject() : { ...w };
+    return { ...plain, points: byUser.has(String(w.user)) ? byUser.get(String(w.user)) : null };
+  });
 }
 
 async function people(ids) {
@@ -70,7 +86,7 @@ async function resultJson(result) {
     winners: result.winners
       .slice()
       .sort((a, b) => a.place - b.place)
-      .map((w) => ({ ticketId: String(w.ticket), place: w.place, placeLabel: placeLabel(w.place), prizeNote: w.prizeNote, prizeCents: w.prizeCents || 0, person: who.get(String(w.user)) || null })),
+      .map((w) => ({ ticketId: String(w.ticket), place: w.place, placeLabel: placeLabel(w.place), prizeNote: w.prizeNote, prizeCents: w.prizeCents || 0, points: w.points ?? null, person: who.get(String(w.user)) || null })),
     publishedAt: result.publishedAt,
   };
 }
@@ -109,7 +125,7 @@ async function saveResults(req, res) {
     });
     const saved = await QuestResult.findOneAndUpdate(
       { quest: quest._id, publishedAt: null },
-      { $set: { winners, updatedBy: req.admin._id } },
+      { $set: { winners: await withPoints(quest, winners), updatedBy: req.admin._id } },
       { upsert: true, new: true }
     );
     return res.json(await resultJson(saved));
@@ -124,8 +140,11 @@ async function publishResults(req, res) {
     const quest = await loadQuest(req.params.questId);
     const draft = await QuestResult.findOne({ quest: quest._id });
     if (!draft?.winners?.length) fail(400, 'Add at least one winner first.', 'no_winners');
-    // Publish once (two admins clicking at the same time).
-    const published = await QuestResult.findOneAndUpdate({ _id: draft._id, publishedAt: null }, { $set: { publishedAt: new Date(), publishedBy: req.admin._id } }, { new: true });
+    // Publish once (two admins clicking at the same time). The winners' points are
+    // taken from the verified scores at this moment and locked with the results
+    // (setScore refuses changes once published), so the prizes keep them.
+    const winners = await withPoints(quest, draft.winners);
+    const published = await QuestResult.findOneAndUpdate({ _id: draft._id, publishedAt: null }, { $set: { winners, publishedAt: new Date(), publishedBy: req.admin._id } }, { new: true });
     if (!published) {
       // Published before: finish the prize booking if the server stopped half way (safe to repeat).
       if (draft.publishedAt) await require('../utils/prizes').finishPublished(quest, draft).catch(() => {});
