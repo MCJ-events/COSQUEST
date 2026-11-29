@@ -63,7 +63,24 @@ function LiveDot({ color }: { color: string }) {
   );
 }
 
-function SparkCard({ spark, call, myUserId }: { spark: CallSpark; call: Call; myUserId: string | null }) {
+// The call screen shows a Spark's last lines; "Full transcript ›" opens all of them.
+const CARD_LINES = 30;
+
+type SparkCardProps = { spark: CallSpark; call: Call; myUserId: string | null };
+
+// The Sparks are rebuilt on every caption, but their line objects are kept:
+// a card whose lines, title and state are unchanged skips rendering, so a
+// live caption re-renders only its own card.
+function sameCard(prev: SparkCardProps, next: SparkCardProps) {
+  const a = prev.spark;
+  const b = next.spark;
+  if (prev.call !== next.call || prev.myUserId !== next.myUserId) return false;
+  if (a.title !== b.title || a.live !== b.live || a.colorIndex !== b.colorIndex) return false;
+  if (a.lines.length !== b.lines.length) return false;
+  return a.lines.every((line, i) => line === b.lines[i]);
+}
+
+const SparkCard = memo(function SparkCard({ spark, call, myUserId }: SparkCardProps) {
   const color = spark.title ? TOPIC_COLORS[spark.colorIndex % TOPIC_COLORS.length] : CALL_COLORS.muted;
   const speakers = [...new Set(spark.lines.map((l) => shortName(call, l.userId, myUserId)))];
   const said = spark.lines.filter((l) => l.final).length;
@@ -87,7 +104,7 @@ function SparkCard({ spark, call, myUserId }: { spark: CallSpark; call: Call; my
           {speakers.join(", ")} · {said === 1 ? "1 line" : `${said} lines`}
         </Text>
       ) : null}
-      {spark.lines.map((line) => (
+      {spark.lines.slice(-CARD_LINES).map((line) => (
         <Text key={line.key} style={[styles.line, !line.final && styles.linePartial]}>
           <Text style={styles.speaker}>{nameOf(call, line.userId, myUserId)}: </Text>
           {line.text}
@@ -95,7 +112,7 @@ function SparkCard({ spark, call, myUserId }: { spark: CallSpark; call: Call; my
       ))}
     </View>
   );
-}
+}, sameCard);
 
 // memo: re-renders when the call's Sparks change, not with the call timer.
 export default memo(function SparksCallPanel({
@@ -146,7 +163,8 @@ export default memo(function SparksCallPanel({
   // Follow the conversation: keep the newest line in view.
   const lineCount = notes.sparks.reduce((n, s) => n + s.lines.length, 0);
   useEffect(() => {
-    const t = setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
+    // Without animation: a new line about every second started a new scroll animation each time.
+    const t = setTimeout(() => scroll.current?.scrollToEnd({ animated: false }), 50);
     return () => clearTimeout(t);
   }, [lineCount, notes.sparks.length]);
 
