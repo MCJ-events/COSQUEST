@@ -38,11 +38,15 @@ async function run(baseUrl) {
   const redeemed = await pass();
   check(redeemed.status === 200 && redeemed.data.quest.requireAtVenue === true && redeemed.data.quest.startsAt && redeemed.data.quest.endsAt, 'the website page learns the quest needs the buyer at the venue (requireAtVenue + dates)', redeemed.data?.quest);
   const cp = redeemed.data.checkoutToken;
-  const without = await request('POST', '/api/payments/checkout', cp, {});
+  // Official rules, when published, are accepted on the page (as the buyer does).
+  const rules = await request('GET', '/api/rules', null);
+  const version = rules.status === 200 ? (rules.data?.version ?? rules.data?.rules?.version) : undefined;
+  const accepted = version ? { acceptedRulesVersion: version } : {};
+  const without = await request('POST', '/api/payments/checkout', cp, { ...accepted });
   check(without.status === 403 && without.data.code === 'location_required', 'website checkout without a position: refused (what the page did before the fix)', without.data);
-  const far = await request('POST', '/api/payments/checkout', cp, { position: { lat: 32.75, lng: -117.16, accuracy: 20 } });
+  const far = await request('POST', '/api/payments/checkout', cp, { ...accepted, position: { lat: 32.75, lng: -117.16, accuracy: 20 } });
   check(far.status === 403 && far.data.code === 'not_at_venue', 'website checkout from 3+ km away: refused', far.data);
-  const near = await request('POST', '/api/payments/checkout', cp, { position: { lat: 32.7166, lng: -117.1611, accuracy: 15 } });
+  const near = await request('POST', '/api/payments/checkout', cp, { ...accepted, position: { lat: 32.7166, lng: -117.1611, accuracy: 15 } });
   check(near.status === 201 && near.data.checkoutUrl && near.data.order?.id, 'website checkout at the venue with the position: Stripe\'s page opens', near.data);
 
   console.log(`\nvenue website checkout: ${ok} passed, ${bad} failed`);
