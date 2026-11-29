@@ -21,6 +21,8 @@ import { chooseTicketType } from "@/store/slices/paymentSlice";
 import { payNow, redeemCheckout } from "@/store/thunks/paymentThunks";
 import { Message, backToApp } from "@/components/checkout/CheckoutParts";
 import SalesCountdown from "@/components/tickets/SalesCountdown";
+import { currentPosition } from "@/components/tickets/currentPosition";
+import { needsVenuePosition, venueLocationHelp } from "@/services/venuePosition";
 
 const PINK = "#C34D9C";
 const LOGO = require("@/assets/images/cosquest-logo.png");
@@ -50,6 +52,23 @@ export default function WebCheckout() {
   const needsRules = !!rules && !accepted;
   const asked = useRef(false);
   const minutesLeft = useMinutesLeft(web.expiresAt);
+  // Live "be at the venue" quests: the server needs where the buyer is now.
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState("");
+  const pay = async () => {
+    setLocationError("");
+    let position = null;
+    if (needsVenuePosition(web.quest)) {
+      setLocating(true);
+      position = await currentPosition();
+      setLocating(false);
+      if (!position) {
+        setLocationError(venueLocationHelp(web.quest?.location?.name));
+        return;
+      }
+    }
+    dispatch(payNow({ acceptedRulesVersion: rules?.version, position }));
+  };
 
   useEffect(() => {
     if (asked.current || !h) return;
@@ -115,7 +134,8 @@ export default function WebCheckout() {
         ) : (
           <View style={{ gap: 10 }}>
             <SalesCountdown closesAt={type?.salesClosesAt} />
-            {web.error ? <Text style={{ fontFamily: FONTS.regular, fontSize: 13.5, color: "#D9364F", textAlign: "center" }}>{web.error.message}</Text> : null}
+            {web.quest?.requireAtVenue ? <Row icon="navigate-circle-outline" text={`Be at ${web.quest.location?.name || "the venue"} to join while it's live: your browser will ask for your location.`} /> : null}
+            {locationError || web.error ? <Text style={{ fontFamily: FONTS.regular, fontSize: 13.5, color: "#D9364F", textAlign: "center" }}>{locationError || web.error?.message}</Text> : null}
             {web.quest?.scoring?.rules ? (
               <View style={{ gap: 4, padding: 12, borderRadius: 14, backgroundColor: ink.dark ? "#1F2130" : "#F4F8FD" }}>
                 <Text style={{ fontFamily: FONTS.semibold, fontSize: 13.5, color: text("#24283C") }}>How points are scored</Text>
@@ -136,11 +156,11 @@ export default function WebCheckout() {
               </Pressable>
             ) : null}
             <Pressable
-              onPress={() => dispatch(payNow({ acceptedRulesVersion: rules?.version }))}
-              disabled={!type || web.status === "paying" || needsRules}
+              onPress={pay}
+              disabled={!type || web.status === "paying" || locating || needsRules}
               accessibilityRole="button"
               style={{ height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center", backgroundColor: !type || needsRules ? "#B9BECB" : PINK }}>
-              {web.status === "paying" ? (
+              {web.status === "paying" || locating ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
                 <Text style={{ fontFamily: FONTS.bold, fontSize: 16, color: "#FFFFFF" }}>{type ? `Pay ${formatMoney(type.price)}` : "Choose a ticket"}</Text>
