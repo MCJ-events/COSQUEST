@@ -48,6 +48,7 @@ import { hudLandscape, landscapePx } from "@/features/game/landscape";
 import { motionTierDecision } from "@/features/game/motionTier";
 import { CostQuestGame } from "@/modules/costquest-game/src";
 import { lookTierDecision } from "@/features/game/lookTier";
+import { fightFpsConfig } from "@/features/game/chipClass";
 import { acceptLandscape, declineLandscape, holdLandscape, landscapeAccepted, landscapeHeld, landscapeWanted, releaseLandscape } from "@/features/game/orientation";
 import { useAppSelector } from "@/store/hooks";
 import { gameStore } from "@/features/game/runtime";
@@ -262,9 +263,12 @@ export default function Fight3D({
         // Look switches (test link look=post etc.): the opt-in post stack on a device.
         // realism: the look's device tier (features/game/lookTier.ts, the landscape flag's RAM rule).
         // Godot treats a missing tier as "low" (the look as it was); the test link's look still wins per key.
-        const tier = lookTierDecision({ physicalMemory: CostQuestGame?.physicalMemory, env: process.env.EXPO_PUBLIC_LOOK_TIER ?? null });
-        Object.assign(config, { tier: tier.tier });
-        log(`look tier=${tier.tier} (${tier.reason})`);
+        // Heat fix 2: an A14 or older iPhone (iPhone 12 family and earlier) gets mid at most, and the fight at 60 fps.
+        const machine = CostQuestGame?.machine ?? null;
+        const tier = lookTierDecision({ physicalMemory: CostQuestGame?.physicalMemory, env: process.env.EXPO_PUBLIC_LOOK_TIER ?? null, machine });
+        const fps = fightFpsConfig(machine);
+        Object.assign(config, { tier: tier.tier }, fps);
+        log(`look tier=${tier.tier} (${tier.reason}) machine=${machine ?? "-"}${fps.max_fps ? ` max_fps=${fps.max_fps}` : ""}`);
         // build 28 (forge-env-28): the point's Forge world piece as set dressing (game3d/env_piece.gd), while the
         // server's flag forge_env_fights is on; the model on the mid and high tiers, its picture on the low one
         const env = await fightEnv(point, tier.tier);
@@ -279,7 +283,7 @@ export default function Fight3D({
         Object.assign(config, { view_px: [Math.round(win.width * px), Math.round(win.height * px)] });
         // realism: the motion's device tier (features/game/motionTier.ts, the landscape flag's RAM rule).
         // No keys on the low tier: Godot then plays build 21's motion to the frame.
-        const motion = motionTierDecision({ physicalMemory: CostQuestGame?.physicalMemory, env: process.env.EXPO_PUBLIC_MOTION_TIER ?? null });
+        const motion = motionTierDecision({ physicalMemory: CostQuestGame?.physicalMemory, env: process.env.EXPO_PUBLIC_MOTION_TIER ?? null, machine });
         Object.assign(config, motion.config);
         log(`motion tier=${motion.tier} (${motion.reason})`);
         // realism: the player's faction, so Godot plays their faction hero where the fighter has no

@@ -54,6 +54,8 @@ public final class CostQuestGameModule: Module {
         "hasUnity": Self.hasUnity,
         // For the shell's prewarm policy (features/world/prewarm.ts).
         "physicalMemory": Double(ProcessInfo.processInfo.physicalMemory),
+        // The hardware identifier ("iPhone13,3"), for the fight's chip caps (features/game/chipClass.ts).
+        "machine": Self.machine,
         "upstream": "costquest-ios",
         // Platform helpers (GameHelpers.swift), as on Android.
         "nfcAvailable": NfcHelper.available,
@@ -415,6 +417,17 @@ public final class CostQuestGameModule: Module {
       }
     }
   }
+
+  /// hw.machine ("iPhone13,3" = iPhone 12 Pro); in the simulator, the simulated model's.
+  static let machine: String = {
+    var size = 0
+    guard sysctlbyname("hw.machine", nil, &size, nil, 0) == 0, size > 0 else { return "" }
+    var buf = [CChar](repeating: 0, count: size)
+    guard sysctlbyname("hw.machine", &buf, &size, nil, 0) == 0 else { return "" }
+    let id = String(cString: buf)
+    if id == "arm64" || id == "x86_64" { return ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? id }
+    return id
+  }()
 
   static var hasUnity: Bool {
     #if NO_UNITY

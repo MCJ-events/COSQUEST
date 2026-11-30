@@ -32,3 +32,20 @@ test("the env switch wins over the RAM rule", () => {
   assert.equal(lookTierDecision({ physicalMemory: 8 * GB, env: "mid" }).tier, "mid");
   assert.equal(lookTierDecision({ physicalMemory: 8 * GB, env: "x" }).reason, "ram");
 });
+
+test("heat fix 2: A14 and older iPhones get mid at most, whatever their RAM", () => {
+  // iPhone 12 Pro / Pro Max (A14, 6 GB): was high.
+  assert.deepEqual(lookTierDecision({ physicalMemory: 5.6 * GB, machine: "iPhone13,3" }), { tier: "mid", reason: "chip" });
+  assert.deepEqual(lookTierDecision({ physicalMemory: 5.6 * GB, machine: "iPhone13,4" }), { tier: "mid", reason: "chip" });
+  // iPhone 11 (A13, 4 GB): mid from RAM, as before.
+  assert.deepEqual(lookTierDecision({ physicalMemory: 3.6 * GB, machine: "iPhone12,1" }), { tier: "mid", reason: "ram" });
+  // A 3 GB phone stays low.
+  assert.deepEqual(lookTierDecision({ physicalMemory: 2.8 * GB, machine: "iPhone12,8" }), { tier: "low", reason: "ram" });
+  // iPhone 13 Pro (A15) and newer: unchanged.
+  assert.deepEqual(lookTierDecision({ physicalMemory: 5.6 * GB, machine: "iPhone14,2" }), { tier: "high", reason: "ram" });
+  assert.deepEqual(lookTierDecision({ physicalMemory: 7.5 * GB, machine: "iPhone18,1" }), { tier: "high", reason: "ram" });
+  // Unknown identifier (Android, an older native build): the RAM rule.
+  assert.deepEqual(lookTierDecision({ physicalMemory: 5.6 * GB, machine: undefined }), { tier: "high", reason: "ram" });
+  // The env switch still wins.
+  assert.deepEqual(lookTierDecision({ physicalMemory: 5.6 * GB, machine: "iPhone13,3", env: "high" }), { tier: "high", reason: "env" });
+});

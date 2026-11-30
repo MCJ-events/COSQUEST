@@ -16,6 +16,7 @@ type Listener = (event: never) => void;
 
 export type NativeHelpers = {
   physicalMemory?: number;
+  machine?: string;
 } | null;
 
 const listeners = new Map<keyof GameEvents, Set<Listener>>();
@@ -63,6 +64,7 @@ export function createRnGame(native: NativeHelpers): CostQuestGameModule {
   return {
     available: true,
     physicalMemory: native?.physicalMemory,
+    machine: native?.machine,
 
     async prewarm() {
       // Build the world quietly: last-known fix, basics, ground. No prompt.

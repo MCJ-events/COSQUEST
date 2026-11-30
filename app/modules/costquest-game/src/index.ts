@@ -53,6 +53,8 @@ export type CostQuestGameModule = {
   available?: boolean;
   /** Bytes of RAM, for the prewarm policy (iOS). */
   physicalMemory?: number;
+  /** iOS: the hardware identifier ("iPhone13,3"), for the fight's chip caps (features/game/chipClass.ts). */
+  machine?: string;
   prewarm(): Promise<void>;
   pause(): Promise<void>;
   resume(): Promise<void>;

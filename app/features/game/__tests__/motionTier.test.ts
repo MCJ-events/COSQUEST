@@ -36,3 +36,12 @@ test("the env switch wins over the RAM rule", () => {
   assert.deepEqual(motionTierDecision({ physicalMemory: 3 * GB, env: "high" }).config, { motion_realism: true, foot_ik: true });
   assert.equal(motionTierDecision({ physicalMemory: 8 * GB, env: "x" }).reason, "ram");
 });
+
+test("heat fix 2: A14 and older iPhones get mid motion at most (no foot locking)", () => {
+  assert.deepEqual(motionTierDecision({ physicalMemory: 5.6 * GB, machine: "iPhone13,3" }), { tier: "mid", reason: "chip", config: { motion_realism: true } });
+  assert.deepEqual(motionTierDecision({ physicalMemory: 3.6 * GB, machine: "iPhone12,1" }), { tier: "mid", reason: "ram", config: { motion_realism: true } });
+  assert.deepEqual(motionTierDecision({ physicalMemory: 2.8 * GB, machine: "iPhone12,8" }).tier, "low");
+  assert.deepEqual(motionTierDecision({ physicalMemory: 5.6 * GB, machine: "iPhone14,7" }).config, { motion_realism: true, foot_ik: true });
+  assert.equal(motionTierDecision({ physicalMemory: 5.6 * GB }).tier, "high");
+  assert.equal(motionTierDecision({ physicalMemory: 5.6 * GB, machine: "iPhone13,3", env: "high" }).tier, "high");
+});
