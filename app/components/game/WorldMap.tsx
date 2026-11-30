@@ -64,6 +64,7 @@ import { PinPiece } from "./ForgeEnvBits";
 import GroundTiles, { type LoadGround } from "./GroundTiles";
 import { useMapBench } from "./mapBenchRunner";
 import { REACH_PULSE, SHEET_EASE_OUT, usePinDrop } from "./sheetMotion";
+import { useGameParked } from "./parked";
 import { MapCameraContext, MapPin, PIN_SPOT, useUpright } from "./mapCamera";
 import { ACCENT, ELEVATION, FACTION, RADIUS, useLook, useMapLook } from "./look";
 import { withAlpha } from "./kit";
@@ -746,9 +747,11 @@ const PointMarker = memo(function PointMarker({
  * Your reach, in metres on the ground (it zooms with it): a solid ring in your
  * faction's colour over an 8 % wash, breathing slowly (reachPulse 1.6 s).
  */
-function ReachRing({ radius, color, still }: { radius: number; color: string; still: boolean }) {
+function ReachRing({ radius, color, still: reduceMotion }: { radius: number; color: string; still: boolean }) {
   const styles = useThemedStyles(STYLE_PAIR);
   const t = useSharedValue(0);
+  // Parked behind the chat: no breath (heat fix, components/game/parked.ts).
+  const still = useGameParked() || reduceMotion;
   useEffect(() => {
     if (still) {
       t.set(0);

@@ -14,8 +14,10 @@
 //     the bubble), so it never competes with swipe-to-reply, carousels,
 //     maps or text selection anywhere else.
 //   - The game stays warm: once mounted it is never unmounted while signed
-//     in. Off screen it is paused (no location, Unity paused) and, after a
-//     while on the chat, parked (out of the window, so it stops drawing).
+//     in. Off screen it is paused (no location) and, after a while on the
+//     chat, parked: its looping animations and polling stop (GameParked in
+//     components/game/parked.ts). Since the heat fix (30 Nov 2026) it is not
+//     prewarmed at launch: it mounts on the first swipe (features/world/prewarm.ts).
 import * as Haptics from "expo-haptics";
 import { router, useIsFocused } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -57,7 +59,7 @@ import {
   worldSwipeAllowed,
   type WorldPage,
 } from "@/features/world/gesture";
-import { prewarmDecision, PREWARM_IDLE_DELAY_MS } from "@/features/world/prewarm";
+import { prewarmDecision, prewarmEnabled, PREWARM_IDLE_DELAY_MS } from "@/features/world/prewarm";
 import { factionVeilColor, world } from "@/features/world/worldState";
 import { callGame, CostQuestGame, gameInstalled, gamePlayable, nativeHelpers } from "@/modules/costquest-game/src";
 import { useAppSelector } from "@/store/hooks";
@@ -305,6 +307,7 @@ export default function WorldPager({ children }: { children: ReactNode }) {
           physicalMemory: CostQuestGame?.physicalMemory,
           gameAvailable: gamePlayable,
           hadMemoryWarning: memoryWarned,
+          enabled: prewarmEnabled(process.env.EXPO_PUBLIC_GAME_PREWARM),
         });
         logMemory(`before prewarm (${decision.reason})`);
         if (!decision.prewarm) return;

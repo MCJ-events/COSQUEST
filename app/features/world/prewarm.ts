@@ -12,6 +12,12 @@
 // call, so below LOW_MEMORY_BYTES the game is NOT prewarmed: it mounts on the
 // first swipe instead (a short faction-colour veil covers the load).
 // Pure: tested in features/world/__tests__.
+//
+// Heat fix (30 Nov 2026): OFF by default. A warm game stayed mounted behind the
+// chat for the whole session (its map, its looping pulses, its polling) on
+// every 4 GB+ phone, including the iPhone 11 and 12 Pro testers found hot with
+// the app just open. The game now loads on the first swipe (the veil covers
+// it). EXPO_PUBLIC_GAME_PREWARM=1 at build time brings the prewarm back.
 
 export const LOW_MEMORY_BYTES = 3.5 * 1024 * 1024 * 1024;
 /** Wait this long after the app settles before warming (ms). */
@@ -25,16 +31,24 @@ export type PrewarmInput = {
   hadMemoryWarning: boolean;
   /** iOS Low Power Mode / Android battery saver, when known. */
   lowPower?: boolean;
+  /** The build allows a prewarm at all (EXPO_PUBLIC_GAME_PREWARM=1). Default off. */
+  enabled?: boolean;
 };
 
 export type PrewarmDecision = { prewarm: boolean; reason: string };
 
 export function prewarmDecision(input: PrewarmInput): PrewarmDecision {
   if (!input.gameAvailable) return { prewarm: false, reason: "no-game" };
+  if (!input.enabled) return { prewarm: false, reason: "off" };
   if (input.hadMemoryWarning) return { prewarm: false, reason: "memory-warning" };
   if (input.lowPower) return { prewarm: false, reason: "low-power" };
   const memory = input.physicalMemory ?? 0;
   if (memory > 0 && memory < LOW_MEMORY_BYTES) return { prewarm: false, reason: "low-memory" };
   // Unknown memory: warm. Every iOS 18 phone above the floor is 4 GB+.
   return { prewarm: true, reason: memory > 0 ? "enough-memory" : "memory-unknown" };
+}
+
+/** The build switch, read by its literal name so Metro inlines it. */
+export function prewarmEnabled(env: string | undefined): boolean {
+  return env === "1";
 }

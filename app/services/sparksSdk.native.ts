@@ -8,12 +8,18 @@
 //  - starts the SDK once per login, over our existing socket ("sparks" channel),
 //    and wipes it on logout (Subomi: sdk.wipe(); the model files stay)
 //  - feeds it each open chat's members and messages (it does AI work for the group)
-//  - downloads the model by itself after login, Wi-Fi only (about 1 GB full,
-//    336 MB lite); the "Sparks AI on this phone" screen shows progress
+//  - downloads the model by itself after login, Wi-Fi only and on the charger
+//    (about 1 GB full, 336 MB lite); the "Sparks AI on this phone" screen shows
+//    progress; the model is loaded lazily, on the first job that needs it
+//  - works for other people (their chats' topics, call write-ups) only on the
+//    charger and cool, or on this phone's own call (services/sparksWorkPolicy.ts)
 // Sparks themselves are still shown by our own screens, from our backend.
 import { AppState } from "react-native";
 
+import NativeSparks from "@cosquest/sparks-sdk/src/NativeSparks";
+
 import { getSocket } from "@/services/socket";
+import { autoDownloadAllowed, type SparksPower, sparksWorkState } from "@/services/sparksWorkPolicy";
 import { store } from "@/store/store";
 
 import type {
@@ -97,6 +103,74 @@ function afterCall(then: () => void) {
   });
 }
 
+// ---------------------------------------------------------------------
+// When this phone works for others (heat fix, 30 Nov 2026)
+// ---------------------------------------------------------------------
+// The SDK native's own gates (charging, Low Power Mode, thermal), read once
+// and then followed through its onGates event (it starts observing when the
+// SDK starts). Null until read, or when this native build lacks them: the
+// policy then keeps the old behaviour.
+let power: SparksPower | null = null;
+let policyWatched = false;
+let lastWorkState: string | null = null;
+const chargingWaiters: (() => void)[] = [];
+
+function toPower(g: { charging?: unknown; lowPowerMode?: unknown; thermal?: unknown } | null | undefined): SparksPower | null {
+  if (!g || typeof g.charging !== "boolean") return null;
+  return { charging: g.charging, lowPowerMode: g.lowPowerMode === true, thermal: typeof g.thermal === "string" ? g.thermal : "nominal" };
+}
+
+function applyWorkPolicy() {
+  const d = sparksWorkState({ appActive: AppState.currentState === "active", inCall: inCall(), power });
+  if (sdk && lastWorkState !== d.state) {
+    lastWorkState = d.state;
+    if (__DEV__) console.log(`[sparks] work for others: ${d.state} (${d.reason})`);
+    sdk.setGameState(d.state);
+  }
+  if (autoDownloadAllowed(power) && chargingWaiters.length) chargingWaiters.splice(0).forEach((run) => run());
+}
+
+function whenCharging(run: () => void) {
+  chargingWaiters.push(run);
+}
+
+function watchWorkPolicy() {
+  lastWorkState = null;
+  if (policyWatched) return;
+  policyWatched = true;
+  AppState.addEventListener("change", applyWorkPolicy);
+  let wasInCall = inCall();
+  store.subscribe(() => {
+    const now = inCall();
+    if (now === wasInCall) return;
+    wasInCall = now;
+    applyWorkPolicy();
+  });
+  const native = NativeSparks as unknown as {
+    getGates?: () => Promise<unknown>;
+    onGates?: (listener: (e: { gates: unknown }) => void) => unknown;
+  } | null;
+  if (!native?.getGates) return;
+  native
+    .getGates()
+    .then((g) => {
+      power = toPower(g as never);
+      applyWorkPolicy();
+    })
+    .catch(() => undefined);
+  try {
+    native.onGates?.((e) => {
+      const next = toPower(e?.gates as never);
+      if (!next) return;
+      const changed = !power || next.charging !== power.charging || next.lowPowerMode !== power.lowPowerMode || next.thermal !== power.thermal;
+      power = next;
+      if (changed) applyWorkPolicy();
+    });
+  } catch {
+    // An older native build without the event: the policy follows the app state and calls only.
+  }
+}
+
 // Start the model download by itself on capable phones (Subomi: after login,
 // Wi-Fi only; the SDK waits for Wi-Fi on its own), then load it.
 //
@@ -105,10 +179,21 @@ function afterCall(then: () => void) {
 // 1 GB, hashed as it streams) then fought the call for Wi-Fi and CPU. It
 // starts when the call ends. A model that is already on the phone still
 // loads at once (that is only a file mapping), so call notes work.
+//
+// Heat fix (30 Nov 2026): only on the charger (a 1 GB download hashed as it
+// streams warmed phones at every launch until it finished), and the model is
+// no longer loaded straight after: the SDK loads it lazily on the first
+// generate, so an idle phone does not hold the ~1 GB mapping.
 async function autoDownload(created: SparksSdk) {
   try {
     const caps = await created.getCapabilities();
     if (!caps) return;
+    if (!autoDownloadAllowed(power)) {
+      whenCharging(() => {
+        if (sdk === created) void autoDownload(created);
+      });
+      return;
+    }
     // (Phones too old for the model only fetch the speech files, which call
     // notes need now, so they don't wait.)
     if (inCall() && caps.tier !== "none" && created.model.status().phase !== "ready") {
@@ -126,8 +211,7 @@ async function autoDownload(created: SparksSdk) {
     // verified (SDK 1.2.1 could leave one unfinished). Files already verified
     // are not downloaded again.
     if (!["ready", "not_downloaded", "download_paused", "error"].includes(status.phase)) return;
-    const done = await created.model.ensure({ allowCellular: false });
-    if (done.phase === "ready" && sdk === created) await created.model.load();
+    await created.model.ensure({ allowCellular: false });
   } catch (error: any) {
     console.warn("[sparks] model download:", error?.message || error);
   }
@@ -193,13 +277,13 @@ export async function startSparks(
     created.on("error", (error: any) => console.warn("[sparks]", error?.message || error));
     for (const msg of early.splice(0)) created.receive(msg);
 
-    // Background AI work only while the player isn't busy.
-    created.setGameState(AppState.currentState === "active" ? "idle" : "background");
-    AppState.addEventListener("change", (state) => {
-      sdk?.setGameState(state === "active" ? "idle" : "background");
-    });
+    // Work for others only on the charger and cool, or on this phone's own call
+    // (services/sparksWorkPolicy.ts, heat fix 30 Nov 2026).
+    watchWorkPolicy();
+    applyWorkPolicy();
 
-    // Load the model if it's already here, or download it (Wi-Fi only).
+    // Download the model by itself (Wi-Fi, on the charger). It is NOT loaded
+    // here: the SDK maps it on the first job that needs it.
     autoDownload(created);
     return created;
   })()

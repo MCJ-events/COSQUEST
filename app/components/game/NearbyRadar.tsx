@@ -13,6 +13,7 @@ import { nextAtFrom, radarCounts, radarParts, spawnsNext } from "@/features/game
 import type { QuestPoint } from "@/features/game/wire";
 
 import { MAX_FONT_SCALE } from "./kit";
+import { useGameParked } from "./parked";
 import { ACCENT, ELEVATION, RADIUS, SURFACES } from "./look";
 import { GF } from "./theme";
 import { themedStyles, useThemedStyles } from "@/constants/chatTheme";
@@ -41,8 +42,10 @@ export default function NearbyRadar({
   // Poll while the strip is on screen. The server derives wandering
   // challenges from place and time, so this is a cheap, public read; a
   // failure just hides the "next" part.
+  // Parked behind the chat: no polls, no redraws (heat fix, components/game/parked.ts).
+  const parked = useGameParked();
   useEffect(() => {
-    if (!hasFix) return;
+    if (!hasFix || parked) return;
     let alive = true;
     const refresh = async () => {
       const f = fixRef.current;
@@ -60,12 +63,14 @@ export default function NearbyRadar({
       alive = false;
       clearInterval(t);
     };
-  }, [hasFix]);
+  }, [hasFix, parked]);
 
   useEffect(() => {
+    if (parked) return;
+    setNow(Date.now());
     const t = setInterval(() => setNow(Date.now()), REDRAW_MS);
     return () => clearInterval(t);
-  }, []);
+  }, [parked]);
 
   if (!hasFix) return null;
   const { reach, wandering } = radarCounts(points, inReach, now);

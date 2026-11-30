@@ -79,6 +79,7 @@ import Reward, { type RewardSummary } from "./Reward";
 import TrialsSheet from "./TrialsSheet";
 import { GF, GP, realmColor } from "./theme";
 import { useOnScreen } from "./useOnScreen";
+import { GameParkedContext } from "./parked";
 import { announcer } from "@/features/game/announcerRuntime";
 import WorldMap, { BackToMe } from "./WorldMap";
 import { CompassButton } from "./CompassButton";
@@ -117,9 +118,11 @@ const loadGround = (lat: number, lng: number, radiusM: number) => gameStore.clie
 /** The game, drawn light over the day map and dark over the dusk map (look.ts). */
 export default function GameRoot(props: { parked: boolean }) {
   return (
-    <GameSchemeProvider>
-      <GameRootInner {...props} />
-    </GameSchemeProvider>
+    <GameParkedContext.Provider value={props.parked}>
+      <GameSchemeProvider>
+        <GameRootInner {...props} />
+      </GameSchemeProvider>
+    </GameParkedContext.Provider>
   );
 }
 

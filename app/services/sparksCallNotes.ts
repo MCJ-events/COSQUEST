@@ -15,6 +15,7 @@ export type CallNotes = {
   phase: CallNotesPhase;
   notice: TranscriptionNotice | null;
   paused: boolean;
+  resting: string | null;
   lines: CaptionLine[];
   topic: { title: string; colorIndex: number } | null;
   sparks: CallSpark[];
@@ -26,7 +27,7 @@ export type CallNotes = {
 const noop = () => {};
 
 // One object for every render (the call screen's Sparks pieces are memoized).
-const OFF: CallNotes = { phase: "off", notice: null, paused: false, lines: [], topic: null, sparks: [], accept: noop, decline: noop, togglePaused: noop };
+const OFF: CallNotes = { phase: "off", notice: null, paused: false, resting: null, lines: [], topic: null, sparks: [], accept: noop, decline: noop, togglePaused: noop };
 
 export function useSparksCallNotes(_options: {
   callId: string;

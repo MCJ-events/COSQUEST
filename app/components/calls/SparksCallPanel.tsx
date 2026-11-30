@@ -172,7 +172,7 @@ export default memo(function SparksCallPanel({
     notes.phase === "on"
       ? notes.paused
         ? "Paused for you"
-        : "Live"
+        : (notes.resting ?? "Live")
       : notes.phase === "declined"
         ? "Off for you"
         : notes.phase === "waiting"
@@ -202,7 +202,7 @@ export default memo(function SparksCallPanel({
       <View style={styles.titleRow}>
         <Ionicons name="sparkles" size={20} color={CALL_COLORS.teal} />
         <Text style={styles.title}>Sparks</Text>
-        {status ? <Text style={styles.status}>{status}</Text> : null}
+        {status ? <Text style={[styles.status, notes.phase === "on" && !notes.paused && notes.resting ? styles.statusResting : null]}>{status}</Text> : null}
       </View>
       <Text style={styles.sub}>
         {named
@@ -260,7 +260,9 @@ const styles = StyleSheet.create({
 
   titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   title: { color: CALL_COLORS.text, fontSize: 28, fontWeight: "800", flexShrink: 1 },
-  status: { color: CALL_COLORS.green, fontSize: 13, fontWeight: "700", marginLeft: 4 },
+  status: { color: CALL_COLORS.green, fontSize: 13, fontWeight: "700", marginLeft: 4, flexShrink: 1 },
+  // Topics resting (memory, a hot phone, Low Power Mode): a calm note, not the green "Live".
+  statusResting: { color: CALL_COLORS.muted, fontWeight: "600" },
   sub: { color: CALL_COLORS.muted, fontSize: 14, marginTop: 4, marginBottom: 16 },
 
   turnOn: {

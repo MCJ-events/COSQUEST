@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { LOW_MEMORY_BYTES, prewarmDecision } from "../prewarm.ts";
+import { LOW_MEMORY_BYTES, prewarmDecision, prewarmEnabled } from "../prewarm.ts";
 import { createWorldStore, factionVeilColor } from "../worldState.ts";
 
 describe("world store", () => {
@@ -78,7 +78,14 @@ describe("faction veil colour", () => {
 });
 
 describe("prewarm policy", () => {
-  const ok = { physicalMemory: 6 * 1024 ** 3, gameAvailable: true, hadMemoryWarning: false };
+  const ok = { physicalMemory: 6 * 1024 ** 3, gameAvailable: true, hadMemoryWarning: false, enabled: true };
+  it("is off unless the build turns it on (heat fix, 30 Nov 2026)", () => {
+    assert.deepEqual(prewarmDecision({ ...ok, enabled: false }), { prewarm: false, reason: "off" });
+    assert.equal(prewarmDecision({ ...ok, enabled: undefined }).prewarm, false);
+    assert.equal(prewarmEnabled(undefined), false);
+    assert.equal(prewarmEnabled("0"), false);
+    assert.equal(prewarmEnabled("1"), true);
+  });
   it("warms on phones with room", () => {
     assert.deepEqual(prewarmDecision(ok), { prewarm: true, reason: "enough-memory" });
   });

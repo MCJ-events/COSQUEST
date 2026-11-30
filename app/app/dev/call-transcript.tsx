@@ -240,6 +240,7 @@ const MOCK_NOTES: CallNotes = {
   phase: "on",
   notice: null,
   paused: false,
+  resting: null,
   lines: [],
   topic: { title: "Saturday raid", colorIndex: 1 },
   sparks: [

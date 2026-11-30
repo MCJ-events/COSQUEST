@@ -31,6 +31,7 @@ import { cellRect, cellsCovering, cellViewBox, coverRadiusM, gridFor, rasterDens
 import type { GroundGeometry } from "@/features/game/wire";
 
 import { GroundPaths } from "./GroundPaths";
+import { useGameParked } from "./parked";
 
 export type LoadGround = (lat: number, lng: number, radiusM: number) => Promise<GroundGeometry>;
 
@@ -130,6 +131,8 @@ const DRAW_EVERY_MS = 40;
 
 export default function GroundTiles({ origin, extent, scale, look, load, camX, camY, zoom, width, height, anchorX, anchorY }: Props) {
   const reduceMotion = useReducedMotion();
+  // Parked behind the chat: the loading cells stand still (heat fix, components/game/parked.ts).
+  const parked = useGameParked();
   benchCount("tilesRender");
   const loadRef = useRef(load);
   loadRef.current = load;
@@ -244,7 +247,7 @@ export default function GroundTiles({ origin, extent, scale, look, load, camX, c
         return tile && d !== undefined ? (
           <TileView key={cell.key} cell={cell} tile={tile} rect={rect} look={look} density={d} />
         ) : (
-          <Placeholder key={cell.key} rect={rect} tint={look.grid} still={reduceMotion} />
+          <Placeholder key={cell.key} rect={rect} tint={look.grid} still={reduceMotion || parked} />
         );
       })}
     </>
@@ -299,7 +302,10 @@ const Placeholder = memo(
   function Placeholder({ rect, tint, still }: { rect: Rect; tint: string; still: boolean }) {
     const t = useSharedValue(0);
     useEffect(() => {
-      if (still) return;
+      if (still) {
+        t.set(0);
+        return;
+      }
       t.set(withRepeat(withSequence(withTiming(1, { duration: 700 }), withTiming(0, { duration: 700 })), -1));
     }, [still, t]);
     const style = useAnimatedStyle(() => ({ opacity: 0.25 + 0.35 * t.get() }));

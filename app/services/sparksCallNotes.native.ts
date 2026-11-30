@@ -24,6 +24,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { attachCallAudio, callAudioAvailable, detachCallAudio } from "@/modules/sparks-call-audio";
 import { getSparksSdk, onModelStatus } from "@/services/sparksSdk";
+import { callRestingLine } from "@/services/sparksWorkPolicy";
 
 import type { TopicShift, TranscriptSegment, TranscriptionNotice, TranscriptionSession } from "@cosquest/sparks-sdk";
 
@@ -61,6 +62,8 @@ export type CallNotes = {
   notice: TranscriptionNotice | null;
   /** This user paused notes from the pill (the call itself is not muted). */
   paused: boolean;
+  /** Why Sparks has stopped this call's topics for now (memory, a hot phone, Low Power Mode), in words; null when live. */
+  resting: string | null;
   /** The last few lines said on the call, oldest first (finals from everyone, partials from this phone). */
   lines: CaptionLine[];
   topic: { title: string; colorIndex: number } | null;
@@ -100,6 +103,7 @@ export function useSparksCallNotes({
   );
   const [phase, setPhase] = useState<CallNotesPhase>("off");
   const [paused, setPaused] = useState(false);
+  const [resting, setResting] = useState<string | null>(null);
   const [finals, setFinals] = useState<CaptionLine[]>([]);
   const [partials, setPartials] = useState<Record<string, CaptionLine>>({});
   const [shifts, setShifts] = useState<TopicShift[]>([]);
@@ -117,6 +121,14 @@ export function useSparksCallNotes({
     const saved = sdk!.calls.getConsent(callId).decision;
     if (saved !== "unset") setDecision(saved);
   }, [usable, sdk, callId, decision]);
+
+  // The SDK stopped the call's topic work (build 35's memory guard, a hot phone, Low Power Mode):
+  // say so on the panel instead of topics going quiet with no reason. Captions carry on.
+  useEffect(() => {
+    if (!usable) return;
+    const off = sdk!.on("scheduler", (s) => setResting(s.paused ? callRestingLine(s.pausedReason) : null));
+    return () => off();
+  }, [usable, sdk]);
 
   // Captions and topic colours for this call.
   useEffect(() => {
@@ -253,6 +265,7 @@ export function useSparksCallNotes({
       phase,
       notice,
       paused,
+      resting,
       lines,
       topic: topicTitle === null ? null : { title: topicTitle, colorIndex: topicColor ?? 0 },
       sparks,
@@ -260,7 +273,7 @@ export function useSparksCallNotes({
       decline,
       togglePaused,
     }),
-    [phase, notice, paused, lines, topicTitle, topicColor, sparks, accept, decline, togglePaused],
+    [phase, notice, paused, resting, lines, topicTitle, topicColor, sparks, accept, decline, togglePaused],
   );
 }
 
