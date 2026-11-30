@@ -89,21 +89,35 @@ function widgetUrl({ email, referenceId }) {
   return `${c.widget}?${query}&sign=${sign}`;
 }
 
-/** One prize payment: a batch with one payment, started at once (batch approval is off). */
-async function payPrize({ recipientId, amountCents, currency = 'USD', externalId, memo }) {
+/**
+ * One prize payment: a batch with one payment, started at once (batch approval is off).
+ * onCreated({ batchId, paymentId }) runs as soon as Trolley has the batch, before it is started,
+ * so the caller can save it: if anything fails after that, the caller checks that same batch
+ * (startBatch, batchPayment) and never makes a second one.
+ */
+async function payPrize({ recipientId, amountCents, currency = 'USD', externalId, memo, onCreated }) {
   const created = await call('POST', '/v1/batches', {
     currency,
     description: memo,
     payments: [{ recipient: { id: recipientId }, sourceAmount: (amountCents / 100).toFixed(2), sourceCurrency: currency, memo, externalId: String(externalId) }],
   });
   const batch = created.batch || created;
-  await call('POST', `/v1/batches/${encodeURIComponent(batch.id)}/start-processing`);
   let paymentId = batch.payments?.payments?.[0]?.id || batch.payments?.[0]?.id || null;
-  if (!paymentId) {
-    const list = await call('GET', `/v1/batches/${encodeURIComponent(batch.id)}/payments`);
-    paymentId = (list.payments || [])[0]?.id || null;
-  }
+  if (onCreated) await onCreated({ batchId: batch.id, paymentId });
+  await startBatch(batch.id);
+  if (!paymentId) paymentId = (await batchPayment(batch.id))?.id || null;
   return { batchId: batch.id, paymentId, status: 'processing' };
+}
+
+/** Starts a batch made earlier. Trolley refuses a batch that has already started. */
+async function startBatch(batchId) {
+  await call('POST', `/v1/batches/${encodeURIComponent(batchId)}/start-processing`);
+}
+
+/** The one payment in a prize batch (when its id isn't known yet). */
+async function batchPayment(batchId) {
+  const list = await call('GET', `/v1/batches/${encodeURIComponent(batchId)}/payments`);
+  return (list.payments || [])[0] || null;
 }
 
 async function getPayment(batchId, paymentId) {
@@ -133,4 +147,4 @@ function verifyWebhook(rawBody, header) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-module.exports = { ready, createRecipient, getRecipient, recipientState, widgetUrl, payPrize, getPayment, getBalance, verifyWebhook, cfg };
+module.exports = { ready, createRecipient, getRecipient, recipientState, widgetUrl, payPrize, startBatch, batchPayment, getPayment, getBalance, verifyWebhook, cfg };

@@ -5,8 +5,12 @@
 //     1. a winner whose Trolley account is active + screening verified, aged 18+ -> verified
 //     2. verified, amount within the payout approval limit (or no limit set) -> held until
 //        results + PRIZE_HOLD_DAYS; above the limit an admin requests it (Approvals) as before
-//     3. held, hold over, not paused, checks pass -> paid through Trolley (status paying)
-//     4. paying for a while with no news -> ask Trolley (in case a webhook was lost)
+//     3. held, hold over, not paused, checks pass -> paid through Trolley (status paying); the
+//        batch is saved before it starts, so a lost answer never leads to a second payment
+//     4. paying for a while with no news -> ask Trolley about that batch (a lost webhook, or a
+//        start Trolley never confirmed: the same batch is started again)
+//     Steps 1 and 3 take the prizes they looked at longest ago first, so prizes that can't
+//     move yet never hold up the rest.
 //   recipientUpdate()   Trolley webhook: account changed (a failed payout retries once fixed)
 //   paymentUpdate()     Trolley webhook: paid -> paid (ledger), failed / returned -> payout_failed
 //   recordTopUp()       money sent to Trolley: ledger 1020 Trolley Balance / 1010
@@ -91,17 +95,23 @@ async function checksFor(claim) {
 async function runDue() {
   if (!trolley.ready()) return { skipped: 'trolley_not_configured' };
   const out = { verified: 0, held: 0, paying: 0, refreshed: 0, errors: 0 };
-  // 1. winners ready at Trolley -> verified
-  for (const c of await PrizeClaim.find({ status: { $in: ['awaiting_claim', 'submitted'] }, claimDeadline: { $gt: new Date() } }).limit(200).lean()) {
+  // 1. winners ready at Trolley -> verified. The prizes looked at longest ago come first, so
+  //    winners who haven't finished Trolley's form never hold up the ones who have.
+  for (const c of await PrizeClaim.find({ status: { $in: ['awaiting_claim', 'submitted'] }, claimDeadline: { $gt: new Date() } }).sort({ 'payout.checkedAt': 1, _id: 1 }).limit(200).lean()) {
     const check = await checksFor(c);
-    if (!check.ok) continue;
+    if (!check.ok) {
+      await PrizeClaim.updateOne({ _id: c._id, status: c.status }, { $set: { 'payout.checkedAt': new Date() } });
+      continue;
+    }
     const r = await PrizeClaim.updateOne({ _id: c._id, status: c.status }, { $set: { status: 'verified', verifiedAt: new Date(), 'tax.status': 'verified' }, $push: { history: step('verified', 'system', 'Trolley account active and verified, 18+') } });
     out.verified += r.modifiedCount;
   }
   // 2. verified -> held (within the payout approval limit, or no limit set)
+  // Prizes above the limit wait for an admin (Approvals) and are left out of the query, so they
+  // never fill the batch.
   const limit = (await require('./paymentSettings').current()).payoutApprovalLimitCents;
-  for (const c of await PrizeClaim.find({ status: 'verified', approval: null }).limit(200).lean()) {
-    if (limit !== null && limit !== undefined && c.amountCents > limit) continue; // an admin requests it (Approvals)
+  const withinLimit = limit !== null && limit !== undefined ? { amountCents: { $lte: limit } } : {};
+  for (const c of await PrizeClaim.find({ status: 'verified', approval: null, ...withinLimit }).sort({ _id: 1 }).limit(200).lean()) {
     const holdUntil = new Date(Math.max(Date.now(), new Date(c.resultsPublishedAt).getTime() + holdDays() * DAY));
     const r = await PrizeClaim.updateOne({ _id: c._id, status: 'verified' }, { $set: { status: 'held', holdUntil }, $push: { history: step('held', 'system', `automatic (within the payout limit); until ${holdUntil.toISOString().slice(0, 10)}`) } });
     if (r.modifiedCount) {
@@ -109,31 +119,61 @@ async function runDue() {
       require('./notifyPrize').approved({ ...c, holdUntil }).catch(() => {});
     }
   }
-  // 3. held, hold over -> pay through Trolley
+  // 3. held, hold over -> pay through Trolley (the prizes looked at longest ago first, so ones
+  //    that can't be paid yet, e.g. an open card dispute, never hold up the rest)
   if (!paused()) {
-    for (const c of await PrizeClaim.find({ status: 'held', holdUntil: { $lte: new Date() } }).limit(50).lean()) {
+    for (const c of await PrizeClaim.find({ status: 'held', holdUntil: { $lte: new Date() } }).sort({ 'payout.checkedAt': 1, holdUntil: 1 }).limit(50).lean()) {
       const check = await checksFor(c);
       if (!check.ok) {
-        await PrizeClaim.updateOne({ _id: c._id, status: 'held', 'payout.lastError': { $ne: check.why } }, { $set: { 'payout.lastError': check.why } });
+        await PrizeClaim.updateOne({ _id: c._id, status: 'held' }, { $set: { 'payout.lastError': check.why, 'payout.checkedAt': new Date() } });
         continue;
       }
-      const claimed = await PrizeClaim.findOneAndUpdate({ _id: c._id, status: 'held' }, { $set: { status: 'paying', 'payout.provider': 'trolley', 'payout.startedAt': new Date(), 'payout.lastError': null }, $push: { history: step('paying', 'system', 'sent to Trolley') } }, { new: true });
+      const claimed = await PrizeClaim.findOneAndUpdate(
+        { _id: c._id, status: 'held' },
+        { $set: { status: 'paying', 'payout.provider': 'trolley', 'payout.startedAt': new Date(), 'payout.checkedAt': new Date(), 'payout.lastError': null, 'payout.batchId': null, 'payout.paymentId': null, 'payout.unconfirmed': false }, $push: { history: step('paying', 'system', 'sent to Trolley') } },
+        { new: true }
+      );
       if (!claimed) continue;
       try {
-        const p = await trolley.payPrize({ recipientId: check.acc.recipientId, amountCents: c.amountCents, currency: c.currency || 'USD', externalId: String(c._id), memo: `CosQuest prize ${label(c)}` });
+        // The batch is saved the moment Trolley has it, before it is started.
+        const saveBatch = (b) => PrizeClaim.updateOne({ _id: c._id, status: 'paying' }, { $set: { 'payout.batchId': b.batchId, 'payout.paymentId': b.paymentId || null } });
+        const p = await trolley.payPrize({ recipientId: check.acc.recipientId, amountCents: c.amountCents, currency: c.currency || 'USD', externalId: String(c._id), memo: `CosQuest prize ${label(c)}`, onCreated: saveBatch });
         await PrizeClaim.updateOne({ _id: c._id }, { $set: { 'payout.batchId': p.batchId, 'payout.paymentId': p.paymentId } });
         out.paying += 1;
       } catch (error) {
         out.errors += 1;
-        await PrizeClaim.updateOne({ _id: c._id, status: 'paying' }, { $set: { status: 'held', 'payout.lastError': String(error.message).slice(0, 300) }, $push: { history: step('held', 'system', `Trolley refused: ${String(error.message).slice(0, 200)}; will retry`) } });
+        const why = String(error.message).slice(0, 200);
+        const now = await PrizeClaim.findById(c._id).select('status payout').lean();
+        if (now?.status === 'paying' && now.payout?.batchId) {
+          // Trolley has the batch and may already have started it (the answer was lost): never
+          // make a second one. Step 4 asks Trolley about this same batch and starts it if needed.
+          await PrizeClaim.updateOne({ _id: c._id, status: 'paying' }, { $set: { 'payout.unconfirmed': true, 'payout.lastError': `not confirmed by Trolley: ${why}` }, $push: { history: step('paying', 'system', `Trolley did not confirm (${why}); the same payment is checked again, never sent twice`) } });
+        } else {
+          // Trolley never got the batch: nothing was sent, so it goes back in line.
+          await PrizeClaim.updateOne({ _id: c._id, status: 'paying' }, { $set: { status: 'held', 'payout.lastError': why }, $push: { history: step('held', 'system', `Trolley refused: ${why}; will retry`) } });
+        }
       }
     }
   }
-  // 4. paying for 30+ minutes with no news: ask Trolley
-  for (const c of await PrizeClaim.find({ status: 'paying', 'payout.paymentId': { $ne: null }, 'payout.startedAt': { $lte: new Date(Date.now() - 30 * 60e3) } }).limit(50).lean()) {
+  // 4. paying for 30+ minutes with no news: ask Trolley about that batch (a webhook may have
+  //    been lost). A batch whose start Trolley never confirmed is started again: the same batch,
+  //    so never a second payment. Each prize is then checked again 30 minutes later.
+  const STARTED = ['processing', ...PAID, ...FAILED];
+  for (const c of await PrizeClaim.find({ status: 'paying', 'payout.batchId': { $ne: null }, 'payout.startedAt': { $lte: new Date(Date.now() - 30 * 60e3) } }).sort({ 'payout.startedAt': 1 }).limit(50).lean()) {
     try {
-      const p = await trolley.getPayment(c.payout.batchId, c.payout.paymentId);
-      await paymentUpdate({ id: c.payout.paymentId, externalId: String(c._id), status: p.status, returnedReason: p.returnedReason || p.failureReason });
+      if (c.payout.unconfirmed) {
+        if (paused()) continue;
+        await trolley.startBatch(c.payout.batchId).catch(() => {}); // refused if it already started
+      }
+      const p = c.payout.paymentId ? await trolley.getPayment(c.payout.batchId, c.payout.paymentId) : await trolley.batchPayment(c.payout.batchId);
+      if (!p?.id) throw new Error('Trolley has no payment in this batch');
+      const st = String(p.status || '').toLowerCase();
+      if (PAID.includes(st) || FAILED.includes(st)) {
+        await paymentUpdate({ id: p.id, externalId: String(c._id), status: p.status, returnedReason: p.returnedReason || p.failureReason });
+      } else {
+        const started = STARTED.includes(st);
+        await PrizeClaim.updateOne({ _id: c._id, status: 'paying' }, { $set: { 'payout.paymentId': p.id, 'payout.startedAt': new Date(), ...(started && c.payout.unconfirmed ? { 'payout.unconfirmed': false, 'payout.lastError': null } : {}) } });
+      }
       out.refreshed += 1;
     } catch {
       out.errors += 1;
@@ -210,11 +250,13 @@ async function overview() {
   const ready = trolley.ready();
   const due = await PrizeClaim.aggregate([{ $match: { status: { $in: ['verified', 'held', 'paying'] } } }, { $group: { _id: '$status', cents: { $sum: '$amountCents' }, count: { $sum: 1 } } }]);
   const byStatus = Object.fromEntries(due.map((d) => [d._id, { cents: d.cents, count: d.count }]));
-  const weekCents = await PrizeClaim.aggregate([{ $match: { status: { $in: ['held', 'verified'] }, $or: [{ holdUntil: null }, { holdUntil: { $lte: new Date(Date.now() + 7 * DAY) } }] } }, { $group: { _id: null, cents: { $sum: '$amountCents' } } }]);
+  // Due within a week, plus payouts Trolley hasn't confirmed (often waiting for money in Trolley).
+  const weekCents = await PrizeClaim.aggregate([{ $match: { $or: [{ status: { $in: ['held', 'verified'] }, $or: [{ holdUntil: null }, { holdUntil: { $lte: new Date(Date.now() + 7 * DAY) } }] }, { status: 'paying', 'payout.unconfirmed': true }] } }, { $group: { _id: null, cents: { $sum: '$amountCents' } } }]);
   let balanceCents = null;
   if (ready) balanceCents = await trolley.getBalance().catch(() => null);
   const failed = await PrizeClaim.countDocuments({ status: 'payout_failed' });
   const stuck = await PrizeClaim.countDocuments({ status: 'held', holdUntil: { $lte: new Date(Date.now() - DAY) } });
+  const unconfirmed = await PrizeClaim.countDocuments({ status: 'paying', 'payout.unconfirmed': true });
   const needed = weekCents[0]?.cents || 0;
   const alerts = [];
   if (!ready) alerts.push('Trolley is not set up (TROLLEY_ACCESS_KEY, TROLLEY_SECRET_KEY): prizes use the manual claim form.');
@@ -222,6 +264,7 @@ async function overview() {
   if (ready && balanceCents !== null && balanceCents < needed) alerts.push(`Low Trolley balance: ${money(balanceCents)} for ${money(needed)} of prizes due within a week.`);
   if (failed) alerts.push(`${failed} payout(s) failed: the winners were asked to fix their details.`);
   if (stuck) alerts.push(`${stuck} prize(s) past their hold and not paid (see why on each prize).`);
+  if (unconfirmed) alerts.push(`${unconfirmed} payout(s) not confirmed by Trolley yet: the same payment is checked every 30 minutes and never sent twice (often a low Trolley balance).`);
   return { provider: ready ? 'trolley' : 'manual', paused: paused(), balanceCents, dueWithinWeekCents: needed, byStatus, alerts };
 }
 

@@ -55,6 +55,12 @@ const prizeClaimSchema = new mongoose.Schema(
       paymentId: { type: String, default: null },
       startedAt: { type: Date, default: null },
       lastError: { type: String, default: null },
+      // When the payout job last looked at this prize: each run takes the ones it looked at
+      // longest ago first, so prizes that can't move yet never hold up the rest.
+      checkedAt: { type: Date, default: null },
+      // Trolley has the batch but didn't confirm it started (e.g. the connection dropped):
+      // the same batch is checked and started again, never a second payment.
+      unconfirmed: { type: Boolean, default: false },
     },
     history: { type: [{ _id: false, at: { type: Date, default: Date.now }, status: String, by: String, note: String }], default: [] },
   },
@@ -63,6 +69,7 @@ const prizeClaimSchema = new mongoose.Schema(
 
 prizeClaimSchema.index({ quest: 1, user: 1 }, { unique: true });
 prizeClaimSchema.index({ number: 1 }, { unique: true });
+prizeClaimSchema.index({ status: 1, 'payout.checkedAt': 1 });
 
 prizeClaimSchema.pre(['deleteOne', 'deleteMany', 'findOneAndDelete'], function noDelete(next) {
   next(new Error('Prize claims are never deleted.'));
