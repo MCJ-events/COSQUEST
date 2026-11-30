@@ -111,6 +111,12 @@ const FL_FX_BEAM_H: float = 0.6
 ## of that flash, in the circle's own pale tint (telegraph_land_own). The Guardian's telegraphs keep theirs: read for play.
 const TELE_FLASH: float = 0.8
 const FL_FX_TELE_FLASH: float = 0.22
+## courier-anim-33: the Guardian's cone or circle landed with the same 0.8 of white over its whole shape: in the build 32
+## captures a big flat white wedge on the paving, the brightest thing on screen. With fl_fx (mid, high) it lands as a
+## warm red-orange glow at this share of the old flash, fading out at its rim and sides (telegraph.gdshader
+## flash_soft), still the brightest moment of the warning, so the strike still reads. Off and on low: build 31's.
+const FL_FX_BOSS_FLASH: float = 0.34
+const FL_FX_BOSS_FLASH_COL: Color = Color(1.0, 0.36, 0.16)
 
 
 ## The arena's look and the fight's tier, read from the fight this is a child of (fight.gd adds it after the arena).
@@ -1111,18 +1117,26 @@ func telegraph(at: Vector3, yaw: float, radius: float, half_deg: float, life: fl
 	sm.set_shader_parameter("alpha", 1.0)
 	sm.set_shader_parameter("flash", 0.0)
 	sm.set_shader_parameter("flash_col", Color.WHITE)
+	sm.set_shader_parameter("flash_soft", 0.0)
 	mi.visible = true
 	_start(mi, life, "tele", radius, tint, {"phase": "fill", "flash": TELE_FLASH})
 	return mi
 
 
-## The strike landed (flash then fade) or was cancelled (fade).
+## The strike landed (flash then fade) or was cancelled (fade). courier-anim-33: with fl_fx a landed telegraph
+## flashes warm and soft-edged (FL_FX_BOSS_FLASH, FL_FX_BOSS_FLASH_COL); the hero's RAIN then takes its own
+## (telegraph_land_own).
 func telegraph_end(mi: MeshInstance3D, landed: bool) -> void:
 	for d: Dictionary in _live:
 		if d["node"] == mi:
 			d["phase"] = "flash" if landed else "fade"
 			d["t"] = 0.0
 			d["life"] = 0.25
+			if landed and fl_fx:
+				d["flash"] = FL_FX_BOSS_FLASH
+				var sm := mi.material_override as ShaderMaterial
+				sm.set_shader_parameter("flash_col", FL_FX_BOSS_FLASH_COL)
+				sm.set_shader_parameter("flash_soft", 1.0)
 			return
 
 
@@ -1136,6 +1150,7 @@ func telegraph_land_own(mi: MeshInstance3D, flash_col: Color) -> void:
 		if d["node"] == mi:
 			d["flash"] = FL_FX_TELE_FLASH
 			(mi.material_override as ShaderMaterial).set_shader_parameter("flash_col", flash_col)
+			(mi.material_override as ShaderMaterial).set_shader_parameter("flash_soft", 0.0)   # build 32's RAIN, as it was
 			return
 
 

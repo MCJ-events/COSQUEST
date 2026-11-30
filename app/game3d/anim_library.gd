@@ -26,6 +26,10 @@ static var state_modes: Dictionary = {}
 ## switch chose. -1 = the data's "readable_default", 0 = off (build 25's clips to the frame), 1 = on.
 ## fight.gd sets it from the config ("readable").
 static var readable: int = -1
+## courier-anim-33: a character's authored picks (anim_clips.json characters.<key>.pick_33.<set>: the Courier's fight stance,
+## walk, run, run stop and whirl) win over its readable picks. Config "anim33": false turns them all off (the kill switch:
+## the Courier is moves-fix-32's again); -1 = on wherever a character has them.
+static var anim33: int = -1
 
 ## realism (12 Nov 2026): clip grips of characters registered at run time (key -> {class: grip}),
 ## read by fight.gd beside attach.json's.
@@ -40,7 +44,22 @@ static func data() -> Dictionary:
 		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA_JSON))
 		if d is Dictionary:
 			_data = d
+			_own_clips(_data)
 	return _data
+
+
+## courier-anim-33: clips a character carries in its own entry (anim_clips.json characters.<key>.own_clips: the
+## authored clips that live only in that character's library) are added to the clip table when the data loads.
+## A name the table already has keeps the table's entry.
+static func _own_clips(d: Dictionary) -> void:
+	var clips: Dictionary = d.get("clips", {})
+	for k: String in (d.get("characters", {}) as Dictionary):
+		var oc: Variant = ((d["characters"] as Dictionary)[k] as Dictionary).get("own_clips", {})
+		if not (oc is Dictionary):
+			continue
+		for c: String in (oc as Dictionary):
+			if not clips.has(c):
+				clips[c] = (oc as Dictionary)[c]
 
 
 ## Registers the clip library of a character that is NOT inside the pck (a Forge catalogue
@@ -451,6 +470,11 @@ static func readable_now() -> bool:
 	return bool(data().get("readable_default", false))
 
 
+## courier-anim-33: true when a character's pick_33 clips play (config "anim33", default on).
+static func anim33_now() -> bool:
+	return anim33 != 0
+
+
 ## anim-readable: the character's readable picks for this weapon set, and its own victory and intro,
 ## into `out` (state -> clip metadata). A state with no pick keeps what is there.
 static func _readable_overlay(out: Dictionary, d: Dictionary, sname: String, ch: Dictionary, clips: Dictionary) -> void:
@@ -458,7 +482,8 @@ static func _readable_overlay(out: Dictionary, d: Dictionary, sname: String, ch:
 		return
 	var pr: Dictionary = ((ch.get("pick_readable", {}) as Dictionary).get(sname, {}) as Dictionary)
 	var poses: Dictionary = ch.get("pick_poses", {})
-	for src: Dictionary in [pr, poses]:
+	var p33: Dictionary = ((ch.get("pick_33", {}) as Dictionary).get(sname, {}) as Dictionary) if anim33_now() else {}
+	for src: Dictionary in [pr, poses, p33]:
 		for st: String in src:
 			var name: String = str(src[st])
 			var c: Dictionary = clips.get(name, {})

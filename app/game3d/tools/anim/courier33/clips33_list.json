@@ -1,0 +1,67 @@
+{
+ "FA_Walk": {
+  "src": "FA_Walk",
+  "lib": "fa",
+  "classes": [
+   "sword"
+  ],
+  "loop": true,
+  "source": "Forge animator (courier-anim-33): authored walk, heel strike, toe-off, arm swing"
+ },
+ "FA_Run": {
+  "src": "FA_Run",
+  "lib": "fa",
+  "classes": [
+   "sword"
+  ],
+  "loop": true,
+  "source": "Forge animator (courier-anim-33): authored run, full extension, flight phase, arm pump"
+ },
+ "FA_RunStop": {
+  "src": "FA_RunStop",
+  "lib": "fa",
+  "classes": [
+   "sword"
+  ],
+  "source": "Forge animator (courier-anim-33): run stop, braking step, carry and decaying settle"
+ },
+ "FA_Whirl": {
+  "src": "FA_Whirl",
+  "lib": "fa",
+  "classes": [
+   "sword"
+  ],
+  "strike": true,
+  "spin": true,
+  "source": "Forge animator (courier-anim-33): whirl, coil, 360 on the left ball, right foot steps twice"
+ },
+ "FA_Stance": {
+  "src": "FA_Stance",
+  "lib": "fa",
+  "classes": [
+   "sword"
+  ],
+  "loop": true,
+  "source": "Forge animator (courier-anim-33): fight stance, upright, weight over the feet"
+ },
+ "FA_Chop": {
+  "src": "FA_Chop",
+  "lib": "fa",
+  "classes": [
+   "sword"
+  ],
+  "strike": true,
+  "contact": 10,
+  "source": "Forge animator (courier-anim-33): chop, wind-up, step and knee drop, follow-through"
+ },
+ "FA_Slam": {
+  "src": "FA_Slam",
+  "lib": "fa",
+  "classes": [
+   "sword"
+  ],
+  "strike": true,
+  "contact": 15,
+  "source": "Forge animator (courier-anim-33): leap slam, crouch, air, squash"
+ }
+}

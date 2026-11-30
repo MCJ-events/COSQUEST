@@ -73,6 +73,9 @@ export type CallNotes = {
 
 const MAX_LINES = 3;
 const RETRY_MS = 15_000;
+// The call screen keeps at most this many finished lines in memory (the
+// transcript screen reads the whole call from the backend).
+const MAX_FINALS = 400;
 
 export function useSparksCallNotes({
   callId,
@@ -123,7 +126,10 @@ export function useSparksCallNotes({
       const line: CaptionLine = { key: s.segmentId, userId: s.userId, text: s.text.trim(), final: s.final, startMs: s.startMs };
       // A partial replaces this speaker's previous partial; their final replaces it.
       setPartials(({ [s.userId]: _old, ...rest }) => (s.final ? rest : { ...rest, [s.userId]: line }));
-      if (s.final) setFinals((current) => (current.some((l) => l.key === line.key) ? current : [...current, line]));
+      if (s.final)
+        setFinals((current) =>
+          current.some((l) => l.key === line.key) ? current : [...current, line].slice(-MAX_FINALS),
+        );
     });
     const offTopic = sdk!.calls.onTopicShift((t: TopicShift) => {
       if (t.callId === callId) setShifts((current) => [...current, t]);
