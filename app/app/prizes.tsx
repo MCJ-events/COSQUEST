@@ -12,7 +12,8 @@ import { ActivityIndicator, Platform, Pressable, ScrollView, Text, TextInput, Vi
 import TicketScreenHeader from "@/components/tickets/TicketScreenHeader";
 import { useInk } from "@/constants/chatTheme";
 import { FONTS } from "@/constants/fonts";
-import { type Prize, type PrizeStatus, claimPrize, getPrizes } from "@/services/prizes";
+import * as WebBrowser from "expo-web-browser";
+import { type PayoutStatus, type Prize, type PrizeStatus, claimPrize, getPayoutSetup, getPrizes } from "@/services/prizes";
 import { useAppSelector } from "@/store/hooks";
 
 const PINK = "#C34D9C";
@@ -25,6 +26,8 @@ const STATUS: Record<PrizeStatus, { label: string; color: string }> = {
   paid: { label: "Paid", color: "#15803D" },
   forfeited: { label: "Not claimed in time", color: "#66738A" },
   rejected: { label: "Claim refused", color: "#D9364F" },
+  paying: { label: "Being sent to your bank", color: "#2563EB" },
+  payout_failed: { label: "Payment failed: check your payout details", color: "#D9364F" },
 };
 const money = (p: Prize) => `$${(p.amountCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
 const placeLabel = (n: number) => (n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`);
@@ -35,11 +38,32 @@ export default function MyPrizes() {
   const [prizes, setPrizes] = useState<Prize[] | null>(null);
   const [error, setError] = useState("");
   const [open, setOpen] = useState<string | null>(null);
+  const [payout, setPayout] = useState<PayoutStatus | null>(null);
+  const [opening, setOpening] = useState(false);
+  // Trolley's own form: payout method, address and tax form (CosQuest never sees them).
+  const openPayoutSetup = async () => {
+    if (!token) return;
+    setOpening(true);
+    setError("");
+    try {
+      const { url } = await getPayoutSetup(token);
+      if (Platform.OS === "web") window.open(url, "_blank");
+      else await WebBrowser.openBrowserAsync(url);
+    } catch (e: any) {
+      setError(e?.message || "Couldn't open the payout setup.");
+    } finally {
+      setOpening(false);
+      load();
+    }
+  };
 
   const load = useCallback(() => {
     if (!token) return;
     getPrizes(token)
-      .then((d) => setPrizes(d.prizes))
+      .then((d) => {
+        setPrizes(d.prizes);
+        setPayout(d.payout || null);
+      })
       .catch((e) => setError(e?.message || "Couldn't load your prizes."));
   }, [token]);
   useFocusEffect(load);
@@ -50,6 +74,17 @@ export default function MyPrizes() {
       <TicketScreenHeader title="My prizes" />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 12, width: "100%", maxWidth: 720, alignSelf: "center" }}>
         {error ? <Text style={{ fontFamily: FONTS.regular, fontSize: 14, color: "#D9364F" }}>{error}</Text> : null}
+        {payout?.provider === "trolley" ? (
+          <View style={{ gap: 8, padding: 16, borderRadius: 18, backgroundColor: ink.dark ? "#1F2130" : "#FFFFFF" }}>
+            <Text style={{ fontFamily: FONTS.semibold, fontSize: 15, color: text("#24283C") }}>Prize payouts</Text>
+            <Text style={{ fontFamily: FONTS.regular, fontSize: 13.5, lineHeight: 19, color: text("#66738A") }}>
+              {payout.ready ? "Set up and verified: prizes you win are paid to your bank automatically." : "Set up once with our payout partner Trolley (bank details, address, tax form). Prizes are then paid automatically. CosQuest never sees your bank or tax numbers."}
+            </Text>
+            <Pressable onPress={openPayoutSetup} disabled={opening} accessibilityRole="button" style={{ alignSelf: "flex-start", paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999, backgroundColor: payout.ready ? "#E6F6EC" : PINK }}>
+              <Text style={{ fontFamily: FONTS.semibold, fontSize: 14, color: payout.ready ? "#15803D" : "#FFFFFF" }}>{opening ? "Opening…" : payout.ready ? "Update payout details" : "Set up prize payouts"}</Text>
+            </Pressable>
+          </View>
+        ) : null}
         {!prizes ? (
           <ActivityIndicator color={PINK} style={{ marginTop: 32 }} />
         ) : !prizes.length ? (
@@ -76,7 +111,12 @@ export default function MyPrizes() {
                   {p.payoutMethod.type === "ach" ? `Bank transfer to account ending ${p.payoutMethod.accountLast4}` : "Check by mail"}
                 </Text>
               ) : null}
-              {p.status === "awaiting_claim" ? (
+              {p.status === "payout_failed" && payout?.provider === "trolley" ? (
+                <Pressable onPress={openPayoutSetup} accessibilityRole="button" style={{ alignSelf: "flex-start", paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999, backgroundColor: PINK }}>
+                  <Text style={{ fontFamily: FONTS.semibold, fontSize: 14, color: "#FFFFFF" }}>Fix payout details</Text>
+                </Pressable>
+              ) : null}
+              {p.status === "awaiting_claim" && payout?.provider !== "trolley" ? (
                 open === p.id ? (
                   <ClaimForm prize={p} token={token} onDone={() => { setOpen(null); load(); }} />
                 ) : (

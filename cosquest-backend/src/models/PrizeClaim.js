@@ -7,7 +7,7 @@ const mongoose = require('mongoose');
  * Bank and tax numbers are only ever stored encrypted (utils/payeeCrypto.js);
  * the rest of the record shows the last 4 digits.
  */
-const STATUSES = ['awaiting_claim', 'submitted', 'verified', 'payout_requested', 'held', 'paid', 'forfeited', 'rejected'];
+const STATUSES = ['awaiting_claim', 'submitted', 'verified', 'payout_requested', 'held', 'paying', 'paid', 'payout_failed', 'forfeited', 'rejected'];
 
 const prizeClaimSchema = new mongoose.Schema(
   {
@@ -48,6 +48,14 @@ const prizeClaimSchema = new mongoose.Schema(
     paidAt: { type: Date, default: null },
     paymentRef: { type: String, default: null },
     rejectedReason: { type: String, default: null },
+    // Automatic payout through Trolley (utils/autoPayouts.js).
+    payout: {
+      provider: { type: String, default: null },
+      batchId: { type: String, default: null },
+      paymentId: { type: String, default: null },
+      startedAt: { type: Date, default: null },
+      lastError: { type: String, default: null },
+    },
     history: { type: [{ _id: false, at: { type: Date, default: Date.now }, status: String, by: String, note: String }], default: [] },
   },
   { timestamps: true }

@@ -12,7 +12,19 @@ function answer(res, error) {
   throw error;
 }
 
-router.get('/prizes', ...member, a(async (req, res) => res.json({ prizes: await prizes.mine(req.user._id) })));
+router.get('/prizes', ...member, a(async (req, res) => res.json({ prizes: await prizes.mine(req.user._id), payout: await require('../utils/autoPayouts').status(req.user._id) })));
+// Trolley's own form (payout method, address, tax form): optional after checkout, required to win.
+router.get(
+  '/prizes/payout-setup',
+  ...member,
+  a(async (req, res) => {
+    try {
+      return res.json(await require('../utils/autoPayouts').setupLink(req.user));
+    } catch (error) {
+      return answer(res, error);
+    }
+  })
+);
 router.post(
   '/prizes/:prizeId/claim',
   ...member,

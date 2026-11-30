@@ -122,7 +122,8 @@ export type AdminPrize = {
   place: number;
   amountCents: number;
   currency: string;
-  status: "awaiting_claim" | "submitted" | "verified" | "payout_requested" | "held" | "paid" | "forfeited" | "rejected";
+  status: "awaiting_claim" | "submitted" | "verified" | "payout_requested" | "held" | "paying" | "paid" | "payout_failed" | "forfeited" | "rejected";
+  payoutError?: string | null;
   claimDeadline: string;
   identity: { legalName: string; dateOfBirth: string | null } | null;
   payoutMethod: { type: "ach" | "check"; accountHolder: string | null; accountLast4: string | null; routingLast4: string | null; mailingAddress: string | null } | null;
@@ -139,6 +140,11 @@ export const requestPrizePayout = (id: string) => adminRequest<{ ok: boolean; re
 export const markPrizePaid = (id: string, reference: string) => adminRequest<{ ok: boolean; auditEvent: string }>(`/prizes/${id}/paid`, { method: "POST", body: { reference } });
 
 /** The prizes as a CSV file (masked numbers). */
+/** Automatic payouts (Trolley). */
+export type PayoutsOverview = { provider: "trolley" | "manual"; paused: boolean; balanceCents: number | null; dueWithinWeekCents: number; alerts: string[] };
+export const getPayoutsOverview = () => adminRequest<PayoutsOverview>("/payouts/overview");
+export const runPayouts = () => adminRequest<{ auditEvent: string }>("/payouts/run", { method: "POST" });
+
 export async function downloadPrizesCsv() {
   const raw = typeof window !== "undefined" ? window.localStorage.getItem("cq_admin_session") : null;
   const token = raw ? JSON.parse(raw).token : null;

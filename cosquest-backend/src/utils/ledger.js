@@ -45,6 +45,7 @@ const TYPES = {
   'prize.payable': 'Prize payable',
   'prize.paid': 'Prize paid',
   'prize.forfeited': 'Prize returned (unpaid)',
+  'trolley.topup': 'Trolley top-up',
   'settlement.platform': 'Settlement: platform share',
   'settlement.winner': 'Settlement: winner share',
   payout: 'Payout',
@@ -291,6 +292,9 @@ async function checkDue() {
   require('./prizes').forfeitDue().catch((error) => console.error('[prizes] forfeit failed:', error.message));
   // Disputes that arrived before their payment was recorded.
   require('./disputes').rematchUnknown().catch((error) => console.error('[disputes] rematch failed:', error.message));
+  // Results interrupted half way are finished; automatic payouts (Trolley) move forward.
+  require('./prizes').finishPublishedDue().catch((error) => console.error('[prizes] finish failed:', error.message));
+  require('./autoPayouts').runDue().catch((error) => console.error('[payouts] run failed:', error.message));
   return check();
 }
 
