@@ -226,6 +226,11 @@ router.post('/prizes/:prizeId/reject', a(prizesAdmin.reject));
 router.post('/prizes/:prizeId/payout-request', a(prizesAdmin.payoutRequest));
 router.post('/prizes/:prizeId/paid', a(prizesAdmin.paid));
 router.post('/prizes/:prizeId/reveal', a(prizesAdmin.reveal));
+// Automatic payouts (Trolley).
+const payoutsAdmin = require('../controllers/adminPayoutsController');
+router.get('/payouts/overview', a(payoutsAdmin.overview));
+router.post('/payouts/run', a(payoutsAdmin.run));
+router.post('/payouts/topups', a(payoutsAdmin.topUp));
 
 // Official contest rules: versions, published through approvals.
 const rulesAdmin = require('../controllers/rulesController');

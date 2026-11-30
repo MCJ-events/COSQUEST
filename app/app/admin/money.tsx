@@ -48,6 +48,9 @@ import {
   requestPrizePayout,
   markPrizePaid,
   downloadPrizesCsv,
+  type PayoutsOverview,
+  getPayoutsOverview,
+  runPayouts,
   requestRules,
   getWallets,
   freezeWallet,
@@ -1292,6 +1295,8 @@ const PRIZE_STATUS: Record<AdminPrize["status"], { label: string; tone: "green" 
   paid: { label: "Paid", tone: "green" },
   forfeited: { label: "Forfeited", tone: "red" },
   rejected: { label: "Rejected", tone: "red" },
+  paying: { label: "Being paid (Trolley)", tone: "blue" },
+  payout_failed: { label: "Payout failed", tone: "red" },
 };
 
 function PayoutsTab({ canChange }: { canChange: boolean }) {
@@ -1302,8 +1307,10 @@ function PayoutsTab({ canChange }: { canChange: boolean }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
+  const [ov, setOv] = useState<PayoutsOverview | null>(null);
 
   const load = useCallback(() => {
+    getPayoutsOverview().then(setOv).catch(() => setOv(null));
     getPrizes(status || undefined)
       .then((d) => setRows(d.prizes))
       .catch((e) => setError(e?.message || "Couldn't load the prizes."));
@@ -1332,6 +1339,20 @@ function PayoutsTab({ canChange }: { canChange: boolean }) {
     <View style={{ gap: 16 }}>
       {error ? <Notice icon="alert-circle-outline" tone="red" text={error} /> : null}
       {done ? <Notice icon="checkmark-circle-outline" tone="green" text={done} /> : null}
+      {ov ? (
+        <Card>
+          <CardHeader
+            title={ov.provider === "trolley" ? "Automatic payouts (Trolley)" : "Manual payouts"}
+            subtitle={ov.provider === "trolley" ? `Winners set up payouts in Trolley; prizes are paid automatically after the hold.${ov.balanceCents !== null ? ` Trolley balance $${(ov.balanceCents / 100).toFixed(2)}; due within a week $${(ov.dueWithinWeekCents / 100).toFixed(2)}.` : ""}` : "Trolley isn't set up yet: winners fill the claim form and admins mark payouts paid."}
+            right={canChange && ov.provider === "trolley" ? <Button label="Run payouts now" icon="play-outline" loading={busy === "run"} onPress={() => run("run", () => runPayouts(), "Payout job ran.")} /> : undefined}
+          />
+          {ov.alerts.length ? (
+            <View style={{ marginTop: 10, gap: 6 }}>
+              {ov.alerts.map((a) => <Notice key={a} icon="alert-circle-outline" tone="amber" text={a} />)}
+            </View>
+          ) : null}
+        </Card>
+      ) : null}
       <Card>
         <CardHeader
           title="Prizes and payouts"
@@ -1373,12 +1394,13 @@ function PayoutsTab({ canChange }: { canChange: boolean }) {
                     {p.holdUntil && p.status === "held" ? ` · hold until ${new Date(p.holdUntil).toLocaleDateString()}` : ""}
                     {p.paymentRef ? ` · ref ${p.paymentRef}` : ""}
                     {p.rejectedReason ? ` · ${p.rejectedReason}` : ""}
+                    {p.payoutError ? ` · ${p.payoutError}` : ""}
                   </Text>
                   {canChange ? (
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                       {p.status === "submitted" ? <Button label="Verify claim" variant="primary" icon="checkmark-outline" loading={busy === p.id} onPress={() => run(p.id, () => verifyPrize(p.id), `${p.number} verified.`)} /> : null}
                       {p.status === "verified" ? <Button label="Request payout" variant="primary" icon="send-outline" loading={busy === p.id} onPress={() => run(p.id, () => requestPrizePayout(p.id), `Payout for ${p.number} requested.`)} /> : null}
-                      {p.status === "held" ? <Button label={holdOver ? "Mark paid" : "On hold"} variant="primary" icon="cash-outline" loading={busy === p.id} disabled={!holdOver || note.trim().length < 3} onPress={() => run(p.id, () => markPrizePaid(p.id, note.trim()), `${p.number} marked paid.`)} /> : null}
+                      {p.status === "held" && ov?.provider !== "trolley" ? <Button label={holdOver ? "Mark paid" : "On hold"} variant="primary" icon="cash-outline" loading={busy === p.id} disabled={!holdOver || note.trim().length < 3} onPress={() => run(p.id, () => markPrizePaid(p.id, note.trim()), `${p.number} marked paid.`)} /> : null}
                       {["awaiting_claim", "submitted", "verified"].includes(p.status) ? <Button label="Reject" variant="ghost" icon="close-outline" loading={busy === p.id} disabled={note.trim().length < 3} onPress={() => run(p.id, () => rejectPrize(p.id, note.trim()), `${p.number} rejected.`)} /> : null}
                     </View>
                   ) : null}

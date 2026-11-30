@@ -126,7 +126,11 @@ async function publishResults(req, res) {
     if (!draft?.winners?.length) fail(400, 'Add at least one winner first.', 'no_winners');
     // Publish once (two admins clicking at the same time).
     const published = await QuestResult.findOneAndUpdate({ _id: draft._id, publishedAt: null }, { $set: { publishedAt: new Date(), publishedBy: req.admin._id } }, { new: true });
-    if (!published) fail(409, 'The results are already published.', 'published');
+    if (!published) {
+      // Published before: finish the prize booking if the server stopped half way (safe to repeat).
+      if (draft.publishedAt) await require('../utils/prizes').finishPublished(quest, draft).catch(() => {});
+      fail(409, 'The results are already published.', 'published');
+    }
     for (const w of published.winners) {
       const place = placeLabel(w.place);
       notificationModel.createForUser(w.user, `You won ${place} place in ${quest.title}!${w.prizeNote ? ` Prize: ${w.prizeNote}.` : ''}`, { type: 'system' }).catch(() => {});

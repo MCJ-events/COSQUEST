@@ -33,6 +33,8 @@ function buildApp() {
   app.use(cors());
   // Stripe signs the exact bytes it sent: this must run before express.json().
   app.post('/api/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb' }), asyncHandler(require('./src/controllers/stripeWebhookController').receive));
+  // Trolley signs the raw body too (automatic prize payouts).
+  app.post('/api/trolley/webhook', express.raw({ type: () => true, limit: '1mb' }), asyncHandler(require('./src/controllers/trolleyWebhookController').receive));
   app.use(express.json());
   app.use(express.urlencoded({ extended: false })); // Apple OAuth callback uses form_post.
   // No MongoDB operators ("$ne", "$regex", ...) as field names, anywhere.

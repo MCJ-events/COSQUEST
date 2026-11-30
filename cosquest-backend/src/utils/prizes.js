@@ -76,6 +76,7 @@ const masked = (c, { admin = false } = {}) => ({
   paidAt: c.paidAt,
   paymentRef: c.paymentRef,
   rejectedReason: c.rejectedReason,
+  payoutError: c.payout?.lastError || null,
   ...(admin ? { history: c.history } : {}),
 });
 
@@ -89,6 +90,7 @@ function ageOn(dob, now = new Date()) {
 
 /** The winner claims: { legalName, dateOfBirth: 'YYYY-MM-DD', payout: {...}, tax: {...}, certify: true } */
 async function claim(userId, claimId, body = {}) {
+  if (require('./trolley').ready()) fail(409, 'Prizes are paid through Trolley: set up your payouts in My prizes.', 'use_trolley');
   if (!crypto.ready()) fail(503, 'Prize claims are not set up on this server yet.', 'not_configured');
   const c = await PrizeClaim.findOne({ _id: claimId, user: userId });
   if (!c) fail(404, 'Prize not found.');
@@ -220,6 +222,7 @@ async function payoutRejected(request, admin) {
 }
 
 async function markPaid(admin, id, reference) {
+  if (require('./trolley').ready()) fail(409, 'Prizes are paid automatically by Trolley.', 'automatic');
   const ref = String(reference || '').trim();
   if (ref.length < 3) fail(400, 'The payment reference (ACH trace or check number) is required.', 'reference_required');
   const c = await PrizeClaim.findById(id).lean();
@@ -270,4 +273,23 @@ async function reveal(id) {
   return { payout: crypto.open(c.payoutMethod?.encrypted), tax: crypto.open(c.tax?.encrypted) };
 }
 
-module.exports = { createForResults, claim, verify, reject, requestPayout, checkPayoutApproval, applyApproved, payoutRejected, markPaid, forfeitDue, mine, list, reveal, masked, ageOn };
+/**
+ * Results publishing "all or nothing": if the server stopped between publishing and booking the
+ * prizes, this finishes it (settlement and prize claims are once-only, so running again is safe).
+ */
+async function finishPublished(quest, result) {
+  const settled = await require('./settlement').settle(quest, result, null);
+  await createForResults(quest, result, { formulaVersion: settled.formulaVersion });
+}
+
+async function finishPublishedDue() {
+  const QuestResult = require('../models/QuestResult');
+  const Quest = require('../models/Quest');
+  const rows = await QuestResult.find({ publishedAt: { $gte: new Date(Date.now() - 3 * 864e5) } }).limit(50);
+  for (const r of rows) {
+    const quest = await Quest.findById(r.quest);
+    if (quest) await finishPublished(quest, r).catch((error) => console.error(`[prizes] finishing results of ${quest._id} failed:`, error.message));
+  }
+}
+
+module.exports = { createForResults, claim, verify, reject, requestPayout, checkPayoutApproval, applyApproved, payoutRejected, markPaid, forfeitDue, mine, list, reveal, masked, ageOn, finishPublished, finishPublishedDue };

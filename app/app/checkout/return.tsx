@@ -52,7 +52,7 @@ export default function CheckoutReturn() {
       <Message
         icon="checkmark-circle-outline"
         title="You're in!"
-        text="Your ticket is in My tickets in CosQuest. The app updates by itself; you can close this page."
+        text="Your ticket is in My tickets in CosQuest. The app updates by itself; you can close this page. Optional: set up prize payouts in My prizes now, so any prize you win is paid automatically."
         action="Open CosQuest"
         onAction={() => {
           if (Platform.OS !== "web") return;
