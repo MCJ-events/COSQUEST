@@ -195,6 +195,9 @@ async function main() {
     const ringOutcome = await require('./ringOutcome').run();
     result.pass += ringOutcome.pass;
     result.fail += ringOutcome.fail;
+    const mailerTransport = await require('./mailerTransport').run();
+    result.pass += mailerTransport.pass;
+    result.fail += mailerTransport.fail;
   } finally {
     require('../src/sparks').stop();
     require('../src/utils/meetingNotifications').stop();
