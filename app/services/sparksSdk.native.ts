@@ -134,9 +134,11 @@ function whenCharging(run: () => void) {
   chargingWaiters.push(run);
 }
 
-function watchWorkPolicy() {
+/** Resolves once the gates were read (or could not be, or after 2 s), so the first decision has them. */
+let gatesRead: Promise<void> = Promise.resolve();
+function watchWorkPolicy(): Promise<void> {
   lastWorkState = null;
-  if (policyWatched) return;
+  if (policyWatched) return gatesRead;
   policyWatched = true;
   AppState.addEventListener("change", applyWorkPolicy);
   let wasInCall = inCall();
@@ -150,14 +152,15 @@ function watchWorkPolicy() {
     getGates?: () => Promise<unknown>;
     onGates?: (listener: (e: { gates: unknown }) => void) => unknown;
   } | null;
-  if (!native?.getGates) return;
-  native
+  if (!native?.getGates) return gatesRead;
+  const read = native
     .getGates()
     .then((g) => {
       power = toPower(g as never);
       applyWorkPolicy();
     })
     .catch(() => undefined);
+  gatesRead = Promise.race([read, new Promise<void>((resolve) => setTimeout(resolve, 2000))]);
   try {
     native.onGates?.((e) => {
       const next = toPower(e?.gates as never);
@@ -169,6 +172,7 @@ function watchWorkPolicy() {
   } catch {
     // An older native build without the event: the policy follows the app state and calls only.
   }
+  return gatesRead;
 }
 
 // Start the model download by itself on capable phones (Subomi: after login,
@@ -279,7 +283,7 @@ export async function startSparks(
 
     // Work for others only on the charger and cool, or on this phone's own call
     // (services/sparksWorkPolicy.ts, heat fix 30 Nov 2026).
-    watchWorkPolicy();
+    await watchWorkPolicy();
     applyWorkPolicy();
 
     // Download the model by itself (Wi-Fi, on the charger). It is NOT loaded
