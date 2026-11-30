@@ -101,16 +101,33 @@ async function run(day) {
   return { day, ...result };
 }
 
-/** Once a day after 02:00 UTC: yesterday, if not checked yet. */
+// How many past days the job looks back for a day that was never compared
+// (the server was down that night, or Stripe could not be reached).
+const LOOKBACK_DAYS = 3;
+
+/**
+ * The day the job should check at `now`, or null: after 02:00 UTC, the oldest
+ * of the last LOOKBACK_DAYS days (up to yesterday) that has no comparison yet.
+ * A day whose check ended in an error ("could not compare": Stripe unreachable,
+ * a missing key, an API error) counts as not compared, so it is tried again on
+ * the next run instead of being skipped for ever.
+ */
+async function dueDay(now = new Date()) {
+  if (now.getUTCHours() < 2) return null;
+  for (let back = LOOKBACK_DAYS; back >= 1; back -= 1) {
+    const day = dayKey(new Date(now.getTime() - back * 86400e3));
+    if (!(await StripeReconciliation.exists({ day, error: null }))) return day;
+  }
+  return null;
+}
+
+/** The background job (at most every 10 minutes; ledger.checkDue calls it hourly). */
 let lastLook = 0;
-async function runDue() {
+async function runDue(now = new Date()) {
   if (Date.now() - lastLook < 10 * 60 * 1000) return null;
   lastLook = Date.now();
-  const now = new Date();
-  if (now.getUTCHours() < 2) return null;
-  const yesterday = dayKey(new Date(now.getTime() - 86400e3));
-  if (await StripeReconciliation.exists({ day: yesterday })) return null;
-  return run(yesterday);
+  const day = await dueDay(now);
+  return day ? run(day) : null;
 }
 
 async function recent(limit = 14) {
@@ -118,4 +135,4 @@ async function recent(limit = 14) {
   return rows.map((r) => ({ day: r.day, ok: r.ok, problems: r.problems, totals: r.totals, error: r.error, ranAt: r.ranAt }));
 }
 
-module.exports = { run, runDue, recent, compare, dayKey };
+module.exports = { run, runDue, dueDay, recent, compare, dayKey, LOOKBACK_DAYS, _resetThrottle: () => { lastLook = 0; } };

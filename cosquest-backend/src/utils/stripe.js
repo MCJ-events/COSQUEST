@@ -73,6 +73,10 @@ function createFake() {
   const sessions = new Map();
   const keys = new Map();
   const refunds = [];
+  // Stripe's balance transactions (what the daily Stripe check reads): one per
+  // payment, refund or dispute, like the real balance report. Fees are 0 here
+  // unless a test sets fake._feeFor(amountCents) (then the check compares them).
+  const balance = [];
   const id = (prefix) => `${prefix}_test_${crypto.randomBytes(8).toString('hex')}`;
   const once = (opts, make) => {
     const key = opts?.idempotencyKey;
@@ -81,20 +85,33 @@ function createFake() {
     if (key) keys.set(key, value);
     return value;
   };
+  const addBalance = (type, amount, paymentIntent, extra = {}) => {
+    const bt = { id: id('txn'), object: 'balance_transaction', type, amount, fee: type === 'charge' ? (fake._feeFor ? fake._feeFor(amount) : 0) : 0, created: Math.floor(Date.now() / 1000), source: paymentIntent ? { object: type === 'refund' ? 'refund' : 'charge', payment_intent: paymentIntent } : null, ...extra };
+    balance.push(bt);
+    return bt;
+  };
   return {
     _sessions: sessions,
     _refunds: refunds,
+    _balance: balance,
+    _feeFor: null,
+    /** Test helper: a balance transaction (e.g. a dispute 'adjustment' or a 'payout'). */
+    _addBalance: addBalance,
     /** Test helper: the person paid on Stripe's page. */
     _pay(sessionId) {
       const s = sessions.get(sessionId);
+      const first = s.payment_status !== 'paid';
       Object.assign(s, { status: 'complete', payment_status: 'paid', payment_intent: s.payment_intent || id('pi') });
+      if (first) addBalance('charge', s.amount_total, s.payment_intent);
       return s;
     },
     _intents: new Map(),
     /** Test helper: the person paid in the app's payment sheet. */
     _payIntent(intentId) {
       const pi = fake._intents.get(intentId);
+      const first = pi.status !== 'succeeded';
       Object.assign(pi, { status: 'succeeded', amount_received: pi.amount });
+      if (first) addBalance('charge', pi.amount, pi.id);
       return pi;
     },
     _failNext: false,
@@ -165,8 +182,24 @@ function createFake() {
         once(opts, () => {
           const r = { id: id('re'), object: 'refund', status: 'succeeded', payment_intent: params.payment_intent, amount: params.amount };
           refunds.push(r);
+          if (params.amount) addBalance('refund', -params.amount, params.payment_intent);
           return r;
         }),
+    },
+    balanceTransactions: {
+      // Like the real list: filters on created { gte, lt }, iterable with for await.
+      list: (params = {}) => {
+        const gte = params.created?.gte ?? -Infinity;
+        const lt = params.created?.lt ?? Infinity;
+        const data = balance.filter((bt) => bt.created >= gte && bt.created < lt).sort((a, b) => b.created - a.created);
+        return {
+          data,
+          has_more: false,
+          async *[Symbol.asyncIterator]() {
+            for (const bt of data) yield bt;
+          },
+        };
+      },
     },
   };
 }

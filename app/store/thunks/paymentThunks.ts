@@ -10,6 +10,8 @@ import { Platform } from "react-native";
 
 import { type Eligibility, getCheckoutOrder, getEligibility, redeemCheckoutLink, requestCheckoutLink, startWebCheckout } from "@/services/payments";
 import { TicketError } from "@/services/tickets";
+import { needsVenuePosition, venueLocationHelp } from "@/services/venuePosition";
+import { currentPosition } from "@/components/tickets/currentPosition";
 
 import type { RootState } from "../store";
 
@@ -32,6 +34,32 @@ function savePass(pass: SavedPass | null) {
   try {
     if (pass) window.sessionStorage.setItem(PASS_KEY, JSON.stringify(pass));
     else window.sessionStorage.removeItem(PASS_KEY);
+  } catch {}
+}
+
+// What "Try again" on the return page needs after Stripe's full page change
+// (the store starts empty there): the rules version the buyer accepted, the
+// ticket type, and whether the quest needs the buyer at the venue.
+const RETRY_KEY = "cq_checkout_retry";
+type Retry = {
+  acceptedRulesVersion?: number;
+  ticketTypeId: string | null;
+  venue: { requireAtVenue: boolean; startsAt?: string | null; endsAt?: string | null; name?: string | null } | null;
+};
+
+function savedRetry(): Retry | null {
+  if (Platform.OS !== "web" || typeof window === "undefined") return null;
+  try {
+    return JSON.parse(window.sessionStorage.getItem(RETRY_KEY) || "null") as Retry | null;
+  } catch {
+    return null;
+  }
+}
+
+function saveRetry(retry: Retry) {
+  if (Platform.OS !== "web" || typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(RETRY_KEY, JSON.stringify(retry));
   } catch {}
 }
 
@@ -94,8 +122,23 @@ export const payNow = createAsyncThunk<{ orderId: string; ticketId: string | nul
     const web = getState().payment.web;
     const pass = web.checkoutToken || savedPass()?.token;
     if (!pass) return rejectWithValue({ message: "This checkout has expired. Go back to CosQuest and tap Pay again.", code: "checkout_expired", data: null });
+    // From the checkout page: what was chosen there. From the return page's
+    // "Try again": what was saved before going to Stripe.
+    const saved = savedRetry();
+    const q = web.quest;
+    const retry: Retry = {
+      acceptedRulesVersion: arg?.acceptedRulesVersion ?? saved?.acceptedRulesVersion,
+      ticketTypeId: web.selectedTicketTypeId ?? saved?.ticketTypeId ?? null,
+      venue: q ? (q.requireAtVenue ? { requireAtVenue: true, startsAt: q.startsAt, endsAt: q.endsAt, name: q.location?.name } : null) : saved?.venue ?? null,
+    };
+    saveRetry(retry);
+    let position = arg?.position ?? null;
+    if (!position && arg?.position === undefined && needsVenuePosition(retry.venue)) {
+      position = await currentPosition();
+      if (!position) return rejectWithValue({ message: venueLocationHelp(retry.venue?.name), code: "location_required", data: null });
+    }
     try {
-      const result = await startWebCheckout(pass, web.selectedTicketTypeId, arg?.position || null, arg?.acceptedRulesVersion);
+      const result = await startWebCheckout(pass, retry.ticketTypeId, position, retry.acceptedRulesVersion);
       if (result.checkoutUrl && Platform.OS === "web") window.location.assign(result.checkoutUrl);
       return { orderId: result.order.id, ticketId: result.ticket?.id || null };
     } catch (e) {
