@@ -5,6 +5,7 @@
 // it. Phones use services/sparksSdk.native.ts. The website still shows every
 // Spark: they come from our backend, worked out by members' phones.
 import type { DeviceCapabilities, ModelStatus, SparksSdk } from "@cosquest/sparks-sdk";
+import type { FeatureState, SparksFeatureName } from "@/services/sparksFeatures";
 
 export type { ModelStatus, DeviceCapabilities };
 
@@ -51,3 +52,16 @@ export async function downloadModel(_allowCellular = false): Promise<ModelStatus
 export function cancelModelDownload() {}
 
 export async function deleteModel() {}
+
+// Call and chat summaries are phone features (services/sparksFeatures.ts): nothing on the website.
+export function featureStates(): FeatureState[] {
+  return [];
+}
+
+export async function setSparksFeature(_feature: SparksFeatureName, _enabled: boolean) {
+  return false;
+}
+
+export function onFeatureStates(_listener: (states: FeatureState[]) => void) {
+  return () => {};
+}

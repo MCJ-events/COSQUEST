@@ -6,11 +6,13 @@
 // Spark: other members' phones do the AI work for the group.
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FONTS } from "@/constants/fonts";
 import { useSparksBoot } from "@/hooks/useSparks";
+import { useSparksFeatures } from "@/hooks/useSparksFeatures";
+import { FEATURE_COPY, settingsNote } from "@/services/sparksFeatures";
 import {
   cancelModelDownload,
   deleteModel,
@@ -64,6 +66,7 @@ export default function SparksModel() {
   const ink = useInk();
   const insets = useSafeAreaInsets();
   useSparksBoot();
+  const features = useSparksFeatures();
 
   const [caps, setCaps] = useState<DeviceCapabilities | null>(null);
   const [status, setStatus] = useState<ModelStatus | null>(null);
@@ -212,6 +215,29 @@ export default function SparksModel() {
           </View>
         ) : null}
 
+        {/* WHAT THIS PHONE DOES: call and chat summaries (off by default on older phones) */}
+        {capable && features.states.some((s) => s.available) ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>What this phone does</Text>
+            {features.states
+              .filter((s) => s.available)
+              .map((s) => (
+                <View key={s.feature} style={styles.featureRow}>
+                  <View style={styles.flex}>
+                    <Text style={styles.featureLabel}>{FEATURE_COPY[s.feature].label}</Text>
+                    <Text style={styles.featureNote}>{settingsNote(s)}</Text>
+                  </View>
+                  <Switch
+                    value={s.enabled}
+                    onValueChange={(on) => (on ? features.turnOn(s.feature) : features.turnOff(s.feature))}
+                    trackColor={{ true: PINK, false: "#D5D9E2" }}
+                    accessibilityLabel={FEATURE_COPY[s.feature].label}
+                  />
+                </View>
+              ))}
+          </View>
+        ) : null}
+
         <Text style={styles.footnote}>
           The AI runs on your phone, not on a server. It works out Spark subjects and summaries for your chats, only while
           you&apos;re not busy in the game.
@@ -263,5 +289,8 @@ const STYLE_PAIR = themedStyles({
   secondary: { marginTop: 10, height: 48, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: LILAC },
   secondaryText: { fontFamily: FONTS.semibold, fontSize: 15, color: PINK },
   danger: { color: C.dangerDeep },
+  featureRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 14 },
+  featureLabel: { fontFamily: FONTS.semibold, fontSize: 15, color: INK },
+  featureNote: { marginTop: 2, fontFamily: FONTS.regular, fontSize: 12.5, lineHeight: 18, color: MUTED },
   footnote: { marginTop: 6, fontFamily: FONTS.regular, fontSize: 12.5, lineHeight: 18, color: MUTED },
 });

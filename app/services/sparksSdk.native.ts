@@ -19,6 +19,15 @@ import { AppState } from "react-native";
 import NativeSparks from "@cosquest/sparks-sdk/src/NativeSparks";
 
 import { getSocket } from "@/services/socket";
+import {
+  SPARKS_FEATURES,
+  choicesFromPrefs,
+  featureChoiceValue,
+  featurePrefKey,
+  type FeatureState,
+  type SparksFeatureName,
+} from "@/services/sparksFeatures";
+import { getPref, setPref } from "@/utils/prefsStorage";
 import { autoDownloadAllowed, type SparksPower, sparksWorkState } from "@/services/sparksWorkPolicy";
 import { store } from "@/store/store";
 
@@ -255,7 +264,13 @@ export async function startSparks(
     listen(socket);
 
     const { createSparks } = await import("@cosquest/sparks-sdk");
+    // Call and chat summaries: what the person chose on this phone (saved, not
+    // synced). Unchosen ones get the SDK's default: on for newer phones, off
+    // for the oldest ones (services/sparksFeatures.ts).
+    const saved: Record<string, string | null> = {};
+    for (const f of SPARKS_FEATURES) saved[featurePrefKey(f)] = await getPref(featurePrefKey(f));
     const created = await createSparks({
+      features: choicesFromPrefs((key) => saved[key]),
       userId,
       sessionId: sessionIdFor(userId, getToken?.()),
       modelManifestUrl: SPARKS_MODEL_MANIFEST,
@@ -410,4 +425,24 @@ export function cancelModelDownload() {
 
 export async function deleteModel() {
   await sdk?.model.deleteFiles();
+}
+
+// ---- call and chat summaries on this phone (services/sparksFeatures.ts) ----
+
+/** Each optional feature's state on this phone, or [] before the SDK has started (or with an SDK older than 1.4.3). */
+export function featureStates(): FeatureState[] {
+  const features = (sdk as any)?.features;
+  return features?.list ? (features.list() as FeatureState[]) : [];
+}
+
+/** The person's choice: applied at once (a running call summary hands its work to another phone) and saved on this phone. */
+export async function setSparksFeature(feature: SparksFeatureName, enabled: boolean) {
+  const features = (sdk as any)?.features;
+  if (!features?.set) return false;
+  features.set(feature, enabled);
+  return setPref(featurePrefKey(feature), featureChoiceValue(enabled));
+}
+
+export function onFeatureStates(listener: (states: FeatureState[]) => void) {
+  return sdk ? sdk.on("features" as any, listener as any) : () => {};
 }

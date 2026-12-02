@@ -12,13 +12,14 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, type Href } from "expo-router";
 import { memo, useEffect, useRef } from "react";
-import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { callNotesEnabled } from "@/components/calls/CallNotesSheet";
 import { CALL_COLORS } from "@/components/calls/CallVisuals";
 import { setCallMinimized, useCallMinimized } from "@/components/calls/callUi";
 import { TOPIC_COLORS, nameOf } from "@/components/calls/SparksCallNotes";
 import TranscriptCoverage, { useCallCoverage } from "@/components/calls/TranscriptCoverage";
+import { useSparksFeatures } from "@/hooks/useSparksFeatures";
 import {
   firstName,
   speakerLabel,
@@ -27,6 +28,7 @@ import {
 } from "@/services/callTranscriptCopy";
 import type { Call } from "@/services/calls";
 import type { CallNotes, CallSpark } from "@/services/sparksCallNotes";
+import { FEATURE_COPY, PROMPT_NO, PROMPT_YES, phoneWord, showFirstUse } from "@/services/sparksFeatures";
 import { useAppSelector } from "@/store/hooks";
 
 type Coverage = { participants: TranscriptParticipant[]; speakers: TranscriptSpeakers };
@@ -142,6 +144,9 @@ export default memo(function SparksCallPanel({
 }) {
   const scroll = useRef<ScrollView>(null);
   const token = useAppSelector((state) => state.auth.token);
+  // Older phones: call summaries start off; ask once, here, the first time (Sparks SDK 1.4.3).
+  const features = useSparksFeatures();
+  const summaries = features.get("callSummaries");
   const minimized = useCallMinimized();
   // Fetched while the call screen is up (not minimized), every 20 s.
   const fetched = useCallCoverage({
@@ -216,6 +221,29 @@ export default memo(function SparksCallPanel({
         </Pressable>
       ) : null}
 
+      {notes.phase === "on" && showFirstUse(summaries) ? (
+        <View style={styles.firstUse}>
+          <Text style={styles.firstUseText}>{FEATURE_COPY.callSummaries.promptBody(phoneWord(Platform.OS))}</Text>
+          <Text style={styles.firstUseHint}>{FEATURE_COPY.callSummaries.firstUse}</Text>
+          <View style={styles.firstUseButtons}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Turn on call summaries on this phone"
+              style={styles.firstUseYes}
+              onPress={() => features.turnOn("callSummaries", true)}>
+              <Text style={styles.firstUseYesText}>{PROMPT_YES}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Keep call summaries off on this phone"
+              hitSlop={8}
+              onPress={() => features.turnOff("callSummaries")}>
+              <Text style={styles.firstUseNoText}>{PROMPT_NO}</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
       {/* Who's missing from the transcript (nothing when everyone is in). */}
       {transcriptOn && coverage ? (
         <TranscriptCoverage
@@ -250,6 +278,20 @@ export default memo(function SparksCallPanel({
 });
 
 const styles = StyleSheet.create({
+  firstUse: {
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.12)",
+  },
+  firstUseText: { color: CALL_COLORS.text, fontSize: 13.5, lineHeight: 19 },
+  firstUseHint: { color: CALL_COLORS.text, opacity: 0.7, fontSize: 12.5, lineHeight: 17, marginTop: 4 },
+  firstUseButtons: { flexDirection: "row", alignItems: "center", gap: 16, marginTop: 10 },
+  firstUseYes: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: CALL_COLORS.pink },
+  firstUseYesText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
+  firstUseNoText: { color: CALL_COLORS.text, opacity: 0.75, fontSize: 14 },
   root: { flex: 1, paddingHorizontal: 20 },
 
   header: { flexDirection: "row", alignItems: "center", marginBottom: 14 },
