@@ -125,6 +125,8 @@ export default function SparksModel() {
     ]);
 
   const capable = caps?.tier && caps.tier !== "none";
+  // SDK 1.5: on newer iPhones the AI is built into the phone (engine "system"): nothing to download or delete.
+  const builtIn = caps?.engine === "system" || status?.engine === "system";
   const phase = status?.phase || (capable ? "not_downloaded" : "unsupported");
   const downloading = phase === "downloading" || phase === "verifying" || phase === "checking" || phase === "loading";
   const percent =
@@ -177,9 +179,9 @@ export default function SparksModel() {
           <View style={styles.card}>
             <Text style={styles.cardTitle}>The Sparks AI</Text>
             <Text style={styles.cardText}>
-              {PHASES[phase] || phase}
-              {status?.variant?.model?.bytes ? ` · ${gb(status.variant.model.bytes)}` : " · about 1 GB"}
-              {status?.version ? ` · version ${status.version}` : ""}
+              {builtIn ? "Built into this phone · nothing to download" : PHASES[phase] || phase}
+              {builtIn ? "" : status?.variant?.model?.bytes ? ` · ${gb(status.variant.model.bytes)}` : " · about 1 GB"}
+              {!builtIn && status?.version ? ` · version ${status.version}` : ""}
             </Text>
 
             {phase === "downloading" ? (
@@ -207,7 +209,7 @@ export default function SparksModel() {
               </Pressable>
             ) : null}
 
-            {phase === "ready" || phase === "loaded" ? (
+            {!builtIn && (phase === "ready" || phase === "loaded") ? (
               <Pressable style={styles.secondary} onPress={remove}>
                 <Text style={[styles.secondaryText, styles.danger]}>Delete the AI from this phone</Text>
               </Pressable>

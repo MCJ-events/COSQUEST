@@ -207,6 +207,9 @@ async function autoDownload(created: SparksSdk) {
       });
       return;
     }
+    // Phones whose AI is built in (SDK 1.5, engine "system") download no model:
+    // ensure() fetches just the speech files, so they don't wait for a call to end.
+    if (caps.engine === "system") return void (await created.model.ensure({ allowCellular: false }));
     // (Phones too old for the model only fetch the speech files, which call
     // notes need now, so they don't wait.)
     if (inCall() && caps.tier !== "none" && created.model.status().phase !== "ready") {
