@@ -137,10 +137,13 @@ export default function CoachOverlay({
           <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
             <Path d={spotlightPath(width, height, hole)} fill="rgba(18,26,38,0.55)" fillRule="evenodd" />
           </Svg>
+          {/* Heat fix 3 (build 41): the ring's pulse moves a plain wrapper, so the bordered ring is drawn once
+              (React Native re-rasterises a bordered view on every prop change: see WorldMap ReachRing). */}
           <Animated.View
             pointerEvents="none"
-            style={[{ position: "absolute", left: hole.x, top: hole.y, width: hole.w, height: hole.h, borderRadius: 22, borderWidth: 3, borderColor: tint }, ringStyle]}
-          />
+            style={[{ position: "absolute", left: hole.x, top: hole.y, width: hole.w, height: hole.h }, ringStyle]}>
+            <View style={{ ...StyleSheet.absoluteFill, borderRadius: 22, borderWidth: 3, borderColor: tint }} />
+          </Animated.View>
           {/* The lit button itself does what the step asks. */}
           <Pressable
             onPress={onAction}

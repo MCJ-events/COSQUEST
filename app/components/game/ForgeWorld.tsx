@@ -39,7 +39,7 @@ import {
 import { claim, equip, figureUrl, refreshInventory, startForgeWorld, thumbUrl, absUrl, useEquipped, useForgeWorld } from "@/features/game/forgeWorldDevice";
 import type { QuestPoint } from "@/features/game/wire";
 
-import { useGameParked } from "./parked";
+import { useGameStill } from "./parked";
 import { gameStore, useGame } from "@/features/game/runtime";
 
 import { bagItems, dropShown, STARTER } from "@/features/game3d/held";
@@ -116,19 +116,21 @@ export function ForgeDropsLayer({ place, onOpen }: { place: (p: LatLng) => { lef
 function DropPin({ drop, left, top, onPress }: { drop: ForgeDrop; left: number; top: number; onPress: (d: ForgeDrop) => void }) {
   const ring = rarityColor(drop.rarity);
   const bob = useSharedValue(0);
-  // Parked behind the chat or Reduce motion: no bob (heat fix, components/game/parked.ts).
-  const parked = useGameParked();
+  // Parked behind the chat, left untouched, or Reduce motion: no bob (heat fixes 1 and 3, components/game/parked.ts).
+  const parked = useGameStill();
   const reduceMotion = useReducedMotion();
   const still = parked || reduceMotion;
   useEffect(() => {
     if (still) {
-      bob.set(0);
+      bob.set(reduceMotion ? 0 : withTiming(0, { duration: 400 }));
       return;
     }
     // A slow 1.6 s glow and bob in the find's rarity colour (art direction 6.4).
     bob.set(withRepeat(withSequence(withTiming(1, { duration: 800 }), withTiming(0, { duration: 800 })), -1));
-  }, [bob, still]);
-  const style = useAnimatedStyle(() => ({ transform: [{ translateY: -4 * bob.get() }, { rotate: "45deg" }] }));
+  }, [bob, still, reduceMotion]);
+  // Heat fix 3 (build 41): the bob moves a plain wrapper; the bordered diamond inside is drawn once
+  // (React Native re-rasterises a bordered view on every prop change: see WorldMap ReachRing).
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: -4 * bob.get() }] }));
   const glow = useAnimatedStyle(() => ({ opacity: 0.18 + 0.22 * bob.get(), transform: [{ translateY: -4 * bob.get() }, { rotate: "45deg" }, { scale: 1.1 + 0.12 * bob.get() }] }));
   // The drop's own clear-background thumbnail: an opaque cream portrait would cover the diamond's rarity edge.
   const url = absUrl(drop.thumbnail_url);
@@ -141,9 +143,11 @@ function DropPin({ drop, left, top, onPress }: { drop: ForgeDrop; left: number; 
       accessibilityLabel={`Forge find: ${drop.name}, ${drop.rarity ?? "common"}`}
       testID={`forge-drop-${drop.element_id.slice(0, 8)}`}>
       <Animated.View pointerEvents="none" style={[styles.dropGlow, { backgroundColor: ring }, glow]} />
-      <Animated.View style={[styles.dropDiamond, { borderColor: ring }, style]}>
-        <View style={{ transform: [{ rotate: "-45deg" }], width: 40, height: 40 }}>
-          {url ? <Image source={{ uri: url }} style={{ width: 40, height: 40 }} contentFit="contain" /> : <Ionicons name="flash" size={26} color={ring} style={{ margin: 7 }} />}
+      <Animated.View style={style}>
+        <View style={[styles.dropDiamond, { borderColor: ring, transform: [{ rotate: "45deg" }] }]}>
+          <View style={{ transform: [{ rotate: "-45deg" }], width: 40, height: 40 }}>
+            {url ? <Image source={{ uri: url }} style={{ width: 40, height: 40 }} contentFit="contain" /> : <Ionicons name="flash" size={26} color={ring} style={{ margin: 7 }} />}
+          </View>
         </View>
       </Animated.View>
       <View style={styles.dropShadow} />

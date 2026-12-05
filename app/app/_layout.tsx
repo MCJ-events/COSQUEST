@@ -41,12 +41,14 @@ import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import "@/utils/livekitSetup";
 // Makes Alert.alert show real popups on the website (does nothing on phones).
 import "@/utils/webAlert";
+import { noteTouch } from "@/utils/idleTouch";
 // Browser-only style fixes (does nothing on phones).
 import "@/utils/webGlobalStyles";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
+import { AppState, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 import { Provider } from "react-redux";
@@ -84,6 +86,17 @@ void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 // Crash reporting: only with EXPO_PUBLIC_SENTRY_DSN (services/monitoring.ts).
 startMonitoring();
+
+// Heat fix 3 (build 41): any touch, or coming back to the app, wakes the decorative loops that
+// rest after a while untouched (utils/idleTouch.ts).
+// The capture phase sees every touch start on its way down and never takes the touch (false).
+const onAnyTouch = () => {
+  noteTouch();
+  return false;
+};
+AppState.addEventListener("change", (state) => {
+  if (state === "active") noteTouch();
+});
 setTimeout(() => void SplashScreen.hideAsync().catch(() => {}), 6000);
 
 export default function RootLayout() {
@@ -114,7 +127,9 @@ export default function RootLayout() {
         {/* Loads all the backend's avatars (GET /api/meta/avatars) */}
         <AvatarCatalogLoader />
 
+        {/* Every touch keeps the decorative loops awake; 20 s without one and they rest (utils/idleTouch.ts, heat fix 3) */}
         <GestureHandlerRootView style={{ flex: 1 }}>
+        <View style={{ flex: 1 }} onStartShouldSetResponderCapture={onAnyTouch}>
           {/* The keyboard, the same way everywhere (components/ui/keyboard.tsx) */}
           <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
             {/* Green "Tap to return to call" bar while a call is minimized */}
@@ -198,6 +213,7 @@ export default function RootLayout() {
             {/* Dark icons: most screens are light even when the phone is dark (the chat sets its own). */}
             <StatusBar style="dark" />
           </KeyboardProvider>
+        </View>
         </GestureHandlerRootView>
       </SessionGate>
     </Provider>

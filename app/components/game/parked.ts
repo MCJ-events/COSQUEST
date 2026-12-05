@@ -15,3 +15,13 @@ export const GameParkedContext = createContext(false);
 export function useGameParked(): boolean {
   return useContext(GameParkedContext);
 }
+
+// Heat fix 3 (build 41): the same loops also rest while the map is on screen but nobody has
+// touched the phone for a while (utils/idleTouch.ts): the map left alone otherwise redrew 60
+// frames a second forever. GameRoot provides it; polls keep following `parked` only.
+export const GameRestingContext = createContext(false);
+
+/** True while the game's looping animations should stand still: parked, or left untouched. */
+export function useGameStill(): boolean {
+  return useContext(GameParkedContext) || useContext(GameRestingContext);
+}

@@ -64,7 +64,7 @@ import { PinPiece } from "./ForgeEnvBits";
 import GroundTiles, { type LoadGround } from "./GroundTiles";
 import { useMapBench } from "./mapBenchRunner";
 import { REACH_PULSE, SHEET_EASE_OUT, usePinDrop } from "./sheetMotion";
-import { useGameParked } from "./parked";
+import { useGameStill } from "./parked";
 import { MapCameraContext, MapPin, PIN_SPOT, useUpright } from "./mapCamera";
 import { ACCENT, ELEVATION, FACTION, RADIUS, useLook, useMapLook } from "./look";
 import { withAlpha } from "./kit";
@@ -750,22 +750,32 @@ const PointMarker = memo(function PointMarker({
 function ReachRing({ radius, color, still: reduceMotion }: { radius: number; color: string; still: boolean }) {
   const styles = useThemedStyles(STYLE_PAIR);
   const t = useSharedValue(0);
-  // Parked behind the chat: no breath (heat fix, components/game/parked.ts).
-  const still = useGameParked() || reduceMotion;
+  // Parked behind the chat, or left untouched for a while: no breath (heat fixes 1 and 3, components/game/parked.ts).
+  const still = useGameStill() || reduceMotion;
   useEffect(() => {
     if (still) {
-      t.set(0);
+      // Settle to the rest pose rather than jump (a rest can start while the map is on screen).
+      t.set(reduceMotion ? 0 : withTiming(0, { duration: REACH_PULSE.ms / 2, easing: Easing.out(Easing.sin) }));
       return;
     }
     t.set(withRepeat(withTiming(1, { duration: REACH_PULSE.ms / 2, easing: Easing.inOut(Easing.sin) }), -1, true));
-  }, [still, t]);
+  }, [still, reduceMotion, t]);
   const [s0, s1] = REACH_PULSE.scale;
   const [o0, o1] = REACH_PULSE.opacity;
   const pulse = useAnimatedStyle(() => ({ opacity: o0 + (o1 - o0) * t.get(), transform: [{ scale: s0 + (s1 - s0) * t.get() }] }));
+  const box = { width: radius * 2, height: radius * 2, left: -radius, top: -radius };
+  // Heat fix 3 (build 41): the breath moves a plain wrapper, never the bordered ring itself. React
+  // Native draws a border it cannot hand to Core Animation (no overflow: hidden) into a bitmap with
+  // CoreGraphics, and redraws it on every prop change. Animated directly, the ring (up to ~750 pt
+  // across) was re-rasterised on the main thread and re-uploaded 60 times a second for as long as
+  // the map was open: the map's idle CPU. The wrapper carries only opacity and scale, so the ring
+  // is drawn once and Core Animation just scales it. Same look.
   return (
     <>
-      <View style={[styles.reachFill, { width: radius * 2, height: radius * 2, borderRadius: radius, left: -radius, top: -radius, backgroundColor: color }]} />
-      <Animated.View style={[styles.reachRing, { width: radius * 2, height: radius * 2, borderRadius: radius, left: -radius, top: -radius, borderColor: color }, pulse]} />
+      <View style={[styles.reachFill, box, { borderRadius: radius, backgroundColor: color }]} />
+      <Animated.View pointerEvents="none" style={[styles.reachPulse, box, pulse]}>
+        <View style={[styles.reachRing, { borderRadius: radius, borderColor: color }]} />
+      </Animated.View>
     </>
   );
 }
@@ -922,8 +932,11 @@ const STYLE_PAIR = themedStyles({
     position: "absolute",
     opacity: 0.08,
   },
-  reachRing: {
+  reachPulse: {
     position: "absolute",
+  },
+  reachRing: {
+    ...StyleSheet.absoluteFill,
     borderWidth: 2.5,
   },
   leader: {

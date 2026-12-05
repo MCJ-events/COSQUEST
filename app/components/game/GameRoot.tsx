@@ -79,7 +79,8 @@ import Reward, { type RewardSummary } from "./Reward";
 import TrialsSheet from "./TrialsSheet";
 import { GF, GP, realmColor } from "./theme";
 import { useOnScreen } from "./useOnScreen";
-import { GameParkedContext } from "./parked";
+import { GameParkedContext, GameRestingContext } from "./parked";
+import { useRecentlyTouched } from "@/utils/idleTouch";
 import { announcer } from "@/features/game/announcerRuntime";
 import WorldMap, { BackToMe } from "./WorldMap";
 import { CompassButton } from "./CompassButton";
@@ -117,11 +118,15 @@ const loadGround = (lat: number, lng: number, radiusM: number) => gameStore.clie
 
 /** The game, drawn light over the day map and dark over the dusk map (look.ts). */
 export default function GameRoot(props: { parked: boolean }) {
+  // Untouched for a while: the map's loops rest (heat fix 3, utils/idleTouch.ts).
+  const resting = !useRecentlyTouched();
   return (
     <GameParkedContext.Provider value={props.parked}>
-      <GameSchemeProvider>
-        <GameRootInner {...props} />
-      </GameSchemeProvider>
+      <GameRestingContext.Provider value={resting}>
+        <GameSchemeProvider>
+          <GameRootInner {...props} />
+        </GameSchemeProvider>
+      </GameRestingContext.Provider>
     </GameParkedContext.Provider>
   );
 }

@@ -31,7 +31,7 @@ import { cellRect, cellsCovering, cellViewBox, coverRadiusM, gridFor, rasterDens
 import type { GroundGeometry } from "@/features/game/wire";
 
 import { GroundPaths } from "./GroundPaths";
-import { useGameParked } from "./parked";
+import { useGameStill } from "./parked";
 
 export type LoadGround = (lat: number, lng: number, radiusM: number) => Promise<GroundGeometry>;
 
@@ -131,8 +131,8 @@ const DRAW_EVERY_MS = 40;
 
 export default function GroundTiles({ origin, extent, scale, look, load, camX, camY, zoom, width, height, anchorX, anchorY }: Props) {
   const reduceMotion = useReducedMotion();
-  // Parked behind the chat: the loading cells stand still (heat fix, components/game/parked.ts).
-  const parked = useGameParked();
+  // Parked behind the chat, or left untouched: the loading cells stand still (heat fixes 1 and 3, components/game/parked.ts).
+  const parked = useGameStill();
   benchCount("tilesRender");
   const loadRef = useRef(load);
   loadRef.current = load;

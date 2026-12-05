@@ -13,6 +13,7 @@ import { useAppSelector } from "@/store/hooks";
 
 import { HERO_IDLE, heroIdleOn } from "@/features/waleui/heroIdle";
 import { CostQuestGame } from "@/modules/costquest-game/src";
+import { useRecentlyTouched } from "@/utils/idleTouch";
 
 export function HeroIdle({ children, testID }: { children: ReactNode; testID?: string }) {
   const [reduce, setReduce] = useState<boolean | null>(null);
@@ -33,7 +34,10 @@ export function HeroIdle({ children, testID }: { children: ReactNode; testID?: s
     const sub = AppState.addEventListener("change", (s) => setAppActive(s === "active"));
     return () => sub.remove();
   }, []);
-  const seen = focused && chatInFront && appActive && !inCall;
+  // Heat fix 3 (build 41): and it rests once nobody has touched the phone for a while
+  // (utils/idleTouch.ts): Home left open drew 60 frames a second in the simulator for as long as it was up.
+  const touched = useRecentlyTouched();
+  const seen = focused && chatInFront && appActive && !inCall && touched;
   const on = reduce !== null && heroIdleOn({ physicalMemory: CostQuestGame?.physicalMemory, reduceMotion: reduce });
   const moving = on && seen;
   const breath = useMemo(() => new Animated.Value(0), []);
@@ -49,6 +53,9 @@ export function HeroIdle({ children, testID }: { children: ReactNode; testID?: s
     return () => {
       b.stop();
       s.stop();
+      // Settle to the standing pose instead of freezing mid-breath (a short, one-off animation).
+      half(breath, 0, 400).start();
+      half(shift, 0, 400).start();
     };
   }, [moving, breath, shift]);
   if (!on) return <>{children}</>;
