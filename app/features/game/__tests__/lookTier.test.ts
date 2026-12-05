@@ -49,3 +49,11 @@ test("heat fix 2: A14 and older iPhones get mid at most, whatever their RAM", ()
   // The env switch still wins.
   assert.deepEqual(lookTierDecision({ physicalMemory: 5.6 * GB, machine: "iPhone13,3", env: "high" }), { tier: "high", reason: "env" });
 });
+
+test("heat fix 3: the A16 iPad and older phone-chip iPads get mid at most", () => {
+  assert.deepEqual(lookTierDecision({ physicalMemory: 5.6 * GB, machine: "iPad15,7" }), { tier: "mid", reason: "chip" });
+  assert.deepEqual(lookTierDecision({ physicalMemory: 5.6 * GB, machine: "iPad15,8" }), { tier: "mid", reason: "chip" });
+  // M-series iPads are unchanged.
+  assert.deepEqual(lookTierDecision({ physicalMemory: 7.5 * GB, machine: "iPad13,16" }), { tier: "high", reason: "ram" });
+  assert.deepEqual(lookTierDecision({ physicalMemory: 7.5 * GB, machine: "iPad16,3" }), { tier: "high", reason: "ram" });
+});

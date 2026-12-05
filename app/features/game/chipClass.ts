@@ -25,10 +25,39 @@ export function isOlderIPhone(machine: string | null | undefined): boolean {
 }
 
 /**
+ * Heat fix 3 (build 41): the iPads with a phone-class chip, A16 and older. Heat fix 2 only looked at
+ * iPhones, so the A16 iPad (6 GB) still got the high look: the 3D at the iPad's full 2360x1640 with
+ * MSAA 4x, depth of field, soft shadows and the grade, about 2.3x the pixels of the 12 Pro's mid
+ * look before the extra passes. Wale's A16 iPad was one of the two devices that heated.
+ * iPad identifiers do not follow the chip in order (M1 iPads are iPad13,4-11 and 13,16-17, next to
+ * the A14 iPad Air 4 and iPad 10), so the capped ones are listed; everything older than iPad12 is
+ * capped too. M-series and A17 Pro iPads are not capped.
+ */
+export const CAPPED_IPADS: ReadonlySet<string> = new Set([
+  "iPad12,1", "iPad12,2", // iPad 9th generation (A13)
+  "iPad13,1", "iPad13,2", // iPad Air 4th generation (A14)
+  "iPad13,18", "iPad13,19", // iPad 10th generation (A14)
+  "iPad14,1", "iPad14,2", // iPad mini 6th generation (A15)
+  "iPad15,7", "iPad15,8", // iPad (A16)
+]);
+
+/** An iPad with an A16 or older phone-class chip. */
+export function isOlderIPad(machine: string | null | undefined): boolean {
+  const m = /^iPad(\d+),\d+$/.exec(machine ?? "");
+  if (!m) return false;
+  return Number(m[1]) <= 11 || CAPPED_IPADS.has(machine as string);
+}
+
+/** Any capped device: an A14-or-older iPhone or an A16-or-older iPad. What the fight's caps follow. */
+export function isCappedChip(machine: string | null | undefined): boolean {
+  return isOlderIPhone(machine) || isOlderIPad(machine);
+}
+
+/**
  * The fight config's frame-rate key on a capped phone, none elsewhere (Godot's default applies).
  * Not 30 on the A13: fight.gd's dynamic resolution counts frame intervals including the cap's wait,
  * so capped 33 ms frames read as "slow" (DYN_RES_SLOW_MS 30) and the 3D would step down to 30% scale.
  */
 export function fightFpsConfig(machine: string | null | undefined): { max_fps?: number } {
-  return isOlderIPhone(machine) ? { max_fps: CAPPED_FIGHT_MAX_FPS } : {};
+  return isCappedChip(machine) ? { max_fps: CAPPED_FIGHT_MAX_FPS } : {};
 }

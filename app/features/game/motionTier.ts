@@ -9,9 +9,10 @@
 // config with neither key is the low tier, so an older app build changes nothing.
 // Heat fix 2 (30 Nov 2026): an iPhone with an A14 or older chip (iPhone 12 family and earlier,
 // features/game/chipClass.ts) gets mid at most, whatever its RAM: the 12 Pro (6 GB) was high.
+// Heat fix 3 (build 41): the A16 and older iPads too (chipClass.ts isCappedChip): the A16 iPad was high.
 // Pure (no react-native) so node tests it.
 
-import { isOlderIPhone } from "./chipClass.ts";
+import { isCappedChip } from "./chipClass.ts";
 import { LANDSCAPE_MIN_RAM_BYTES } from "./landscape.ts";
 
 const GIB = 1024 * 1024 * 1024;
@@ -49,7 +50,7 @@ export function motionTierDecision(input: MotionTierInput): MotionTierDecision {
   if (input.env === "0") return { tier: "low", reason: "env", config: {} };
   const ram = input.physicalMemory ?? 0;
   if (!(ram > 0)) return { tier: "low", reason: "ram-unknown", config: {} }; // unknown: the safe side
-  if (ram >= MOTION_HIGH_MIN_RAM_BYTES && isOlderIPhone(input.machine)) return { tier: "mid", reason: "chip", config: configFor("mid") };
+  if (ram >= MOTION_HIGH_MIN_RAM_BYTES && isCappedChip(input.machine)) return { tier: "mid", reason: "chip", config: configFor("mid") };
   const tier: MotionTier = ram >= MOTION_HIGH_MIN_RAM_BYTES ? "high" : ram >= MOTION_MID_MIN_RAM_BYTES ? "mid" : "low";
   return { tier, reason: "ram", config: configFor(tier) };
 }

@@ -32,3 +32,18 @@ test("the fight is capped at 60 fps on a capped phone, no key elsewhere", () => 
   assert.deepEqual(fightFpsConfig("iPhone16,1"), {});
   assert.deepEqual(fightFpsConfig(undefined), {});
 });
+
+test("heat fix 3: A16 and older iPads are capped, M-series and A17 Pro iPads are not", async () => {
+  const { isCappedChip, isOlderIPad } = await import("../chipClass.ts");
+  for (const m of ["iPad15,7", "iPad15,8", "iPad13,18", "iPad13,19", "iPad12,1", "iPad12,2", "iPad13,1", "iPad13,2", "iPad14,1", "iPad14,2", "iPad11,6", "iPad8,1", "iPad7,11"]) {
+    assert.equal(isOlderIPad(m), true, m);
+    assert.equal(isCappedChip(m), true, m);
+  }
+  for (const m of ["iPad13,4", "iPad13,11", "iPad13,16", "iPad13,17", "iPad14,3", "iPad14,8", "iPad15,3", "iPad16,1", "iPad16,3", "iPhone15,2", "iPad15", "", undefined, null]) {
+    assert.equal(isOlderIPad(m), false, String(m));
+  }
+  assert.equal(isCappedChip("iPhone13,3"), true);
+  assert.equal(isCappedChip("iPhone16,1"), false);
+  assert.deepEqual(fightFpsConfig("iPad15,7"), { max_fps: 60 });
+  assert.deepEqual(fightFpsConfig("iPad16,3"), {});
+});

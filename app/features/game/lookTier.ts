@@ -8,9 +8,10 @@
 // A config with no "tier" is the low tier in Godot, so an older app build changes nothing.
 // Heat fix 2 (30 Nov 2026): an iPhone with an A14 or older chip (iPhone 12 family and earlier,
 // features/game/chipClass.ts) gets mid at most, whatever its RAM: the 12 Pro (6 GB) was high.
+// Heat fix 3 (build 41): the A16 and older iPads too (chipClass.ts isCappedChip): the A16 iPad was high.
 // Pure (no react-native) so node tests it.
 
-import { isOlderIPhone } from "./chipClass.ts";
+import { isCappedChip } from "./chipClass.ts";
 import { LANDSCAPE_MIN_RAM_BYTES } from "./landscape.ts";
 
 const GIB = 1024 * 1024 * 1024;
@@ -37,6 +38,6 @@ export function lookTierDecision(input: LookTierInput): LookTierDecision {
   if (input.env === "0") return { tier: "low", reason: "env" };
   const ram = input.physicalMemory ?? 0;
   if (!(ram > 0)) return { tier: "low", reason: "ram-unknown" }; // unknown: the safe side
-  if (ram >= LOOK_HIGH_MIN_RAM_BYTES) return isOlderIPhone(input.machine) ? { tier: "mid", reason: "chip" } : { tier: "high", reason: "ram" };
+  if (ram >= LOOK_HIGH_MIN_RAM_BYTES) return isCappedChip(input.machine) ? { tier: "mid", reason: "chip" } : { tier: "high", reason: "ram" };
   return { tier: ram >= LOOK_MID_MIN_RAM_BYTES ? "mid" : "low", reason: "ram" };
 }
