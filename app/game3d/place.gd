@@ -1057,6 +1057,13 @@ func _facade_mat(sheet: String) -> ShaderMaterial:
 	sm.set_shader_parameter("window_col", _tp.get("window_col", Color(1.0, 0.85, 0.63)))
 	sm.set_shader_parameter("sky_upper", _tp.get("upper", Color(0.5, 0.68, 0.88)))
 	sm.set_shader_parameter("sky_horizon", _tp.get("horizon", Color(0.95, 0.87, 0.76)))
+	if float(_look.get("art_facade", 0.0)) > 0.0:
+		# art-33 (arena.gd ART33): the far roofline's shade over the street level, the upper floors in the warm sun
+		var kc: Color = _tp.get("key_color", Color(1.0, 0.86, 0.7))
+		sm.set_shader_parameter("art_k", float(_look["art_facade"]))
+		sm.set_shader_parameter("art_sun", Color(1.0, lerpf(1.0, kc.g, 0.6), lerpf(1.0, kc.b, 0.6)))
+		sm.set_shader_parameter("art_shade", Color(0.7, 0.73, 0.86))
+		sm.set_shader_parameter("art_line", float(_look.get("art_line", 7.5)))
 	_mats[key] = sm
 	return sm
 

@@ -24,8 +24,17 @@ uniform vec3 hemi_up : source_color = vec3(0.54, 0.6, 0.98);
 uniform vec3 hemi_horizon : source_color = vec3(0.8, 0.74, 0.9);
 uniform vec3 hemi_ground : source_color = vec3(0.6, 0.48, 0.5);
 uniform float hemi_energy = 0.0;
+// art-33 (high tier; 0 = off, the wall exactly as before): the far side's roofline throws its evening shade across the
+// facades, so only the upper floors stand in the sun (warm) and the street level sits in a cool, deeper shade; the line
+// steps building by building. Plus a deeper contact band at the foot of the wall.
+uniform float art_k = 0.0;
+uniform vec3 art_sun : source_color = vec3(1.0, 0.86, 0.7);
+uniform vec3 art_shade : source_color = vec3(0.62, 0.7, 0.92);
+uniform float art_line = 7.5;
+uniform float art_ao_min = 0.45;
 
 varying float wy;
+varying vec2 wxz;
 
 vec3 hemi_extra(vec3 nw) {
 	vec3 c = nw.y > 0.0 ? mix(hemi_horizon, hemi_up, nw.y) : mix(hemi_horizon, hemi_ground, -nw.y);
@@ -43,7 +52,9 @@ vec3 to_lin(vec3 c) {
 }
 
 void vertex() {
-	wy = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wy = wp.y;
+	wxz = wp.xz;
 }
 
 void fragment() {
@@ -61,6 +72,15 @@ void fragment() {
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	vec3 sky = mix(sky_horizon, sky_upper, 0.55);
 	ALBEDO = a * ao;
+	if (art_k > 0.0) {
+		// the roofline's shade: a stepped line (one height per ~11 m of street), soft-edged
+		float seg = floor((wxz.x + wxz.y * 0.6) / 11.0);
+		float line = art_line + (hash12(vec2(seg, 3.7)) - 0.5) * 5.0 + 0.6 * sin(wxz.x * 0.35 + wxz.y * 0.2);
+		float sun_up = smoothstep(line - 0.6, line + 0.6, wy);
+		float foot = mix(art_ao_min, 1.0, smoothstep(0.0, 2.6, wy));
+		vec3 tint = mix(art_shade * foot, art_sun * 1.12, sun_up);
+		ALBEDO = mix(ALBEDO, ALBEDO * tint, art_k);
+	}
 	ROUGHNESS = mix(max(orm.g, 0.6), 0.2, glass);
 	NORMAL_MAP = texture(normal_tex, UV).rgb;
 	NORMAL_MAP_DEPTH = normal_k;

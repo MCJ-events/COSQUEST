@@ -784,10 +784,17 @@ func _real_material(b: BaseMaterial3D) -> ShaderMaterial:
 	var ka_col: Vector3 = Vector3(sky.r, sky.g, sky.b) / maxf(smax, 0.001) * float(look.get("kick_a", rl["ka"]))
 	if fl_l:
 		ka_col = Vector3(FL_RIM_COL.r, FL_RIM_COL.g, FL_RIM_COL.b) * float(look.get("kick_a", FL_KA.get(tm, rl["ka"])))
+	sm.set_shader_parameter("art_mip_bias", float(look.get("art_mip_bias", 0.0)))   # art-33: sharper cloth and faces
+	ka_col *= float(look.get("art_ka_k", 1.0))   # art-33: the cool rim behind the fighter, stronger
 	sm.set_shader_parameter("kick_a_col", ka_col)
 	sm.set_shader_parameter("kick_b_dir", (fwd * 0.5 - right * 0.75 + Vector3.UP * 0.25).normalized())
 	sm.set_shader_parameter("kick_b_col", Vector3(LAMP_COL.r, LAMP_COL.g, LAMP_COL.b) * float(look.get("kick_b", rl["kb"])) * float(tp.get("lamps", 0.0)) * (FL_KB_K if fl_l else 1.0))
 	var kc: Color = tp["key_color"]
+	if float(look.get("art_kb", 0.0)) > 0.0:
+		# art-33: a warm kicker in the key's colour on the side away from the cool rim, by day as well as by lamplight
+		var kb_l: Vector3 = Vector3(LAMP_COL.r, LAMP_COL.g, LAMP_COL.b) * float(look.get("kick_b", rl["kb"])) * float(tp.get("lamps", 0.0)) * (FL_KB_K if fl_l else 1.0)
+		var kb_k: Vector3 = Vector3(kc.r, kc.g * 0.9, kc.b * 0.75) * float(look["art_kb"])
+		sm.set_shader_parameter("kick_b_col", kb_l + kb_k)
 	var down: float = float(tp["key_energy"]) * sin(deg_to_rad(maxf(float(tp["key_elev"]), float(look.get("key_elev_min", 0.0))))) * 0.5 * float(look.get("ground_k", 1.0))
 	sm.set_shader_parameter("bounce_col", Vector3(kc.r, kc.g * 0.92, kc.b * 0.82) * down * float(look.get("bounce_k", rl["bounce"])) * (FL_BOUNCE_K if fl_l else 1.0))
 	if bool(look.get("fl_mat", false)):

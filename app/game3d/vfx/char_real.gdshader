@@ -44,6 +44,7 @@ render_mode cull_back, depth_draw_opaque, ambient_light_disabled;
 uniform sampler2D albedo_tex : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform vec4 albedo : source_color = vec4(1.0);
 uniform sampler2D orm_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform float art_mip_bias = 0.0;   // art-33 (high tier): a sharper mip for the colour and ORM maps at fight distance (0 = as before)
 uniform vec4 orm_channel_r = vec4(0.0, 1.0, 0.0, 0.0);   // which channel holds roughness (glTF: green)
 uniform vec4 orm_channel_m = vec4(0.0, 0.0, 1.0, 0.0);   // which channel holds metallic (glTF: blue)
 uniform float roughness = 1.0;
@@ -280,7 +281,7 @@ void fragment() {
 			}
 		}
 	}
-	vec4 a = texture(albedo_tex, uv) * albedo;
+	vec4 a = texture(albedo_tex, uv, art_mip_bias) * albedo;
 	vec3 base = a.rgb;
 	if (iris > 0.0) {
 		// the painted catchlight (hybrid_head.py HEAD_CATCH) goes: anything in the iris brighter than an iris is the paint
@@ -288,7 +289,7 @@ void fragment() {
 		float lc = dot(cs_iris_col, vec3(0.2126, 0.7152, 0.0722));
 		base = mix(base, cs_iris_col * clamp(lb / max(lc, 1e-4), 0.5, 1.4), smoothstep(lc * 2.5, lc * 6.0, lb) * iris);
 	}
-	vec4 orm = texture(orm_tex, UV);
+	vec4 orm = texture(orm_tex, UV, art_mip_bias);
 	float rough = clamp(dot(orm, orm_channel_r) * roughness, 0.06, 1.0);
 	float metal = clamp(dot(orm, orm_channel_m) * metallic, 0.0, 1.0);
 	if (cs_on && cs_matid == 1) {

@@ -115,7 +115,7 @@ const TIER_LOOK: Dictionary = {
 		"cam": "close", "beats": true, "hit_order": true, "self_shadow": false, "key_yaw": REAL_KEY_YAW, "key_elev_min": REAL_KEY_ELEV_MIN, "ground_k": "auto", "soft_shadows": true,
 		"fx_gain": 0.6, "fx_cap": 0.5, "dof": true,
 		"fid_street": true, "fid_dressing": true, "fid_heromaps": true, "fid_charshade": true, "fid_combat": true,
-		"fid_lightcam": true, "aa": "msaa4", "fl31": true, "sc32": true, "sc_post": true, "feel33": true},
+		"fid_lightcam": true, "aa": "msaa4", "fl31": true, "sc32": true, "sc_post": true, "feel33": true, "art33": true},
 }
 ## fight-look-31 (19 Nov 2026, the graphics pass after Mark's "the graphics, they're horrible"; report in
 ## cosquest-review/fight-look-31): one look key, "fl31", on mid and high (never low), with a sub-key per part so each
@@ -163,6 +163,45 @@ const SC_SHADOW_OPACITY: float = 0.8 # the fighters' cast shadows read as shadow
 const SC_EXPOSURE: float = 1.1
 const SC_KEY_YAW: float = -60.0      # the sun from the camera's left side, ~60 deg off its axis (fl31: behind the shoulder,
                                      # -25): faces and the facade stay lit, bodies get a lit and a shade side, long shadows
+
+
+## art-33 (17 Dec 2026, Subomi: "beauty and poetry", the MK1 / Injustice 2 mobile bar; original CosQuest art): one key,
+## "art33", on high only, on top of sc32. A colour script instead of a neutral wash: a warm low key over a cool, deeper shade
+## (warm / cool contrast), a cool rim behind every fighter and a warm kicker on the other side so silhouettes separate from
+## the street, the far half of the square in a 13.5-38 m cool haze (aerial depth), the facades in the evening shade of the far
+## side's roofline with only their upper floors in the sun, warm lit windows by day too, and a graded picture with more
+## contrast and colour. Most of it is defaults for existing look keys (ART33, a config key always wins); the rest is read
+## where it applies ("art_*": fighter.gd kickers, place.gd facades, the fog below). Off: look {"art33": false} = sc32.
+const ART33: Dictionary = {
+	"sc_key_warm": 1.8, "sc_key_k": 1.35, "sc_amb_k": 0.8, "sc_exposure": 1.08,
+	"sc_contrast": 0.28, "sc_split": 0.12, "sc_sat": 1.22, "sc_hi_tame": 0.1,
+	"sc_fog_begin": 13.5, "sc_fog_end": 38.0, "art_fog_curve": 0.7, "art_fog_k": 0.85, "art_fog_tint": 0.6, "art_fog_scatter": 0.8,
+	"rim_k": 0.95, "art_ka_k": 1.8, "art_kb": 0.55, "art_facade": 1.0, "art_line": 3.0, "art_windows": 0.4, "art_amb_cool": 0.22, "art_mip_bias": -0.6,
+}
+
+
+const ART_FOG_COOL: Color = Color(0.5, 0.56, 0.7)
+
+
+## art-33: the colour script's defaults into the built look (only keys the config's look did not set).
+static func art_apply(l: Dictionary, cl: Dictionary) -> void:
+	if not bool(l.get("art33", false)):
+		return
+	for k: String in ART33:
+		if not cl.has(k):
+			l[k] = ART33[k]
+
+
+## art-33: the preset's sky fill cooler (the shade blue against the warm key) and the windows lit by day as well.
+static func art_preset(src: Dictionary, l: Dictionary) -> Dictionary:
+	var tp: Dictionary = src.duplicate()
+	var c: float = float(l.get("art_amb_cool", 0.0))
+	var am: Color = tp["ambient"]
+	tp["ambient"] = am.lerp(Color(0.5, 0.62, 0.95), c)
+	var sh: Color = tp["shade"]
+	tp["shade"] = sh.lerp(Color(0.36, 0.44, 0.7), c)
+	tp["windows"] = maxf(float(tp["windows"]), float(l.get("art_windows", 0.0)))
+	return tp
 
 
 static func tier_of(cfg: Dictionary) -> String:
@@ -492,6 +531,8 @@ static func time_preset(l: Dictionary) -> Dictionary:
 		tp = TIMES.get(str(l.get("time", "golden")), TIMES["golden"])
 	if bool(l.get("sc32", false)):
 		tp = sc_preset(tp, l)
+	if bool(l.get("art33", false)):
+		tp = art_preset(tp, l)
 	return tp
 
 
@@ -532,6 +573,7 @@ func build(cfg: Dictionary) -> void:
 	var cl0: Dictionary = cfg.get("look", {}) if cfg.get("look", {}) is Dictionary else {}
 	if bool(look.get("sc32", false)) and not cl0.has("key_yaw") and look.has("key_yaw"):
 		look["key_yaw"] = SC_KEY_YAW
+	art_apply(look, cl0)
 	fl_apply(look, cfg)
 	LookReal.lc = bool(look.get("fid_lightcam", false))    # fid29-lightcam: the fighters' cubes under the real sky
 	var tp: Dictionary = time_preset(look)
@@ -614,6 +656,13 @@ func build(cfg: Dictionary) -> void:
 		if bool(look.get("sc32", false)) and look.has("sc_fog_end"):
 			env.fog_depth_end = float(look["sc_fog_end"])
 		env.fog_depth_curve = float(tp["fog_curve"])
+		if bool(look.get("art33", false)):
+			# art-33: the far half of the square in haze (the fighters stand inside 12 m of the camera: Guardian p99 11.3 m over 3 seeds)
+			env.fog_depth_curve = float(look.get("art_fog_curve", tp["fog_curve"]))
+			env.fog_density = float(look.get("art_fog_k", 1.0))
+			env.fog_sun_scatter = float(look.get("art_fog_scatter", tp["fog_scatter"]))
+			# a cool, darker haze (the fighters stay the brightest, warmest thing in the frame; the sun side still glows)
+			env.fog_light_color = (tp["fog"] as Color).lerp(ART_FOG_COOL, float(look.get("art_fog_tint", 0.0)))
 		env.fog_sky_affect = 0.0       # the sky draws its own horizon band in the fog colour
 	if bool(look["glow"]):
 		# bloom only on what is brighter than white (lit windows, neon, lamp heads); the
