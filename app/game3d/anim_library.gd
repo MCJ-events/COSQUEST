@@ -26,6 +26,14 @@ static var state_modes: Dictionary = {}
 ## switch chose. -1 = the data's "readable_default", 0 = off (build 25's clips to the frame), 1 = on.
 ## fight.gd sets it from the config ("readable").
 static var readable: int = -1
+## motion-leap (17 Dec 2026): states whose captured clip (anim_clips.json sets_mocap / characters.<key>.pick_mocap: CMU
+## and Mesh2Motion captures) wins over the readable pick, so the body moves like a person while the buttons' skill
+## actions keep their readable clips. fight.gd fills it from the config ("mocap_first": true = MOCAP_FIRST_DEFAULT, an
+## array = those states, false = off). Empty = build 41 to the frame.
+static var mocap_first: Array = []
+static var mocap_first_kits_only: bool = false   # true: only characters whose clips came with the model (Forge kits)
+const MOCAP_FIRST_DEFAULT: Array = ["idle", "run", "sprint", "hit", "stagger", "stagger_fwd", "death", "death_fwd", "victory",
+	"attack_1", "attack_2", "attack_3", "heavy"]
 ## courier-anim-33: a character's authored picks (anim_clips.json characters.<key>.pick_33.<set>: the Courier's fight stance,
 ## walk, run, run stop and whirl) win over its readable picks. Config "anim33": false turns them all off (the kill switch:
 ## the Courier is moves-fix-32's again); -1 = on wherever a character has them.
@@ -433,7 +441,9 @@ static func states_for(cls: String, key: String = "") -> Dictionary:
 			m["body"] = true    # an alternate without the set clip's motion (no spin): the body motion adds it
 		m["clip"] = name
 		out[st] = m
-	if motion_now() != "classic" and key != "":
+	# motion-leap: a character mocap_first applies to takes the overlay even when the switch is classic
+	var mf_on: bool = not mocap_first.is_empty() and (not mocap_first_kits_only or bool(ch.get("sidecar", false)))
+	if (motion_now() != "classic" or mf_on) and key != "":
 		var so: Dictionary = (d.get("sets_mocap", {}) as Dictionary).get(sname, {})
 		var po: Dictionary = ((ch.get("pick_mocap", {}) as Dictionary).get(sname, {}) as Dictionary)
 		var hy: Dictionary = (d.get("hybrid_states", {}) as Dictionary).get(sname, {})
@@ -445,6 +455,8 @@ static func states_for(cls: String, key: String = "") -> Dictionary:
 			var mode: String = "mocap"
 			if motion_now() == "hybrid":
 				mode = str(HYBRID_FIX.get(st, hy.get(st, "mocap")))
+			elif motion_now() == "classic" and not (st in mocap_first):
+				continue     # motion-leap on a classic switch: only the mocap_first states change
 			mode = str(state_modes.get(st, mode))
 			if mode == "classic":
 				continue
@@ -459,7 +471,14 @@ static func states_for(cls: String, key: String = "") -> Dictionary:
 				m2["lower"] = lower    # the classic clip whose hips and legs carry this one's upper body
 			out[st] = m2
 	# the readable picks win over the overlay too: they are the actions the buttons promise
+	var cap: Dictionary = {}
+	for st: String in (mocap_first if mf_on else []):
+		if out.has(st) and bool((out[st] as Dictionary).get("mocap", false)):
+			cap[st] = out[st]
 	_readable_overlay(out, d, sname, ch, clips)
+	# motion-leap: ... except the states named in mocap_first, where the captured clip plays
+	for st: String in cap:
+		out[st] = cap[st]
 	return out
 
 

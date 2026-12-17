@@ -585,6 +585,14 @@ func _ready() -> void:
 	# hero_hp / enemy_hp: test and capture knobs (a quick win or loss); the app never sends them
 	AnimLib.motion = str(cfg.get("motion", "hybrid" if bool(cfg.get("motion_realism", false)) else "classic"))
 	AnimLib.state_modes = (cfg["motion_states"] as Dictionary) if cfg.get("motion_states") is Dictionary else {}
+	# motion-leap (17 Dec 2026): "mocap_first" true (or a list of states) plays the captured clips for the body's
+	# everyday motion (idle, run, hits, staggers, falls, victory, the basic strikes) over the readable picks, with the
+	# overlay switched on; presentation only. false = off (build 41 to the frame).
+	# Default (no key): on for the Forge kits only (their anim.glb went through Forge's capture clean-up, fix_capture.py)
+	# on the mid and high tiers; the low tier and the six heroes play build 41's clips.
+	var mf: Variant = cfg.get("mocap_first", "kits" if ArenaScript.tier_of(cfg) != "low" else false)
+	AnimLib.mocap_first_kits_only = mf is String and str(mf) == "kits"
+	AnimLib.mocap_first = (mf as Array).duplicate() if mf is Array else (AnimLib.MOCAP_FIRST_DEFAULT.duplicate() if ((mf is bool and bool(mf)) or AnimLib.mocap_first_kits_only) else [])
 	# anim-readable (13 Nov 2026): every button's own body action, sized hit reactions, the Guardian's
 	# knockdown, the hero's intro and victory, breathing and turning steps. Presentation only (the
 	# rules, hit frames and cooldowns are untouched). "readable": false plays build 25's clips.
