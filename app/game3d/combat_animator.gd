@@ -603,10 +603,25 @@ func variant_pick(st: String, n: int) -> int:
 
 
 ## fid29 combat: a clip switch with no crossfade, dead-blended from the body's own motion instead.
+## smooth-34: the next clip switch's dead blend in seconds when >= 0 (one shot, then -1), under the 0.15 s floor below:
+## a hit can snap to its pose inside the hit-stop (fight.gd sets `anim.snap_next = 0.0` before the hit's play()). The
+## blend's clock runs on the animator's dt, which is 0 through a hit-stop, so a 0.05 s snap finishes just after it.
+var snap_next: float = -1.0
+## smooth-34 (with the combat-feel pass): the hit reactions' dead blend (s) when >= 0, in place of the 0.15 to 0.25 s
+## every other switch keeps: the victim is in the hit pose by the end of the hit-stop instead of easing into it after.
+## fight.gd sets it from config "smooth" (HIT_SNAP_S on mid/high; "smooth_hit_snap": -1 = off).
+static var hit_snap: float = -1.0
+const HIT_SNAP_S: float = 0.05
+const HIT_SNAP_STATES: Array[String] = ["hit", "hit_light", "hit_heavy", "stagger"]
 func _dead_play(clip: String, blend: float, hit_at: float = -1.0) -> void:
 	player.play(clip, 0.0, 1.0)
 	var d: float = clampf(blend * 2.0, 0.15, maxf(0.25, _blend_max))
 	_blend_max = 0.25
+	if snap_next >= 0.0:
+		d = snap_next
+		snap_next = -1.0
+		if d <= 0.001:
+			return     # a cut: the new clip's pose at once
 	if hit_at > 0.02:
 		d = minf(d, maxf(hit_at, 0.1))   # a strike's contact frame shows the clip's own pose
 	dead_blend.start(d)
@@ -829,6 +844,8 @@ func play(st: String, game_len: float = 0.0, hit_at: float = -1.0, blend: float 
 	# fight-anim: the fade runs in clip time (speed_scale), so ask for blend x rate to get `blend` s
 	var rate0: float = float(_warp[1]) if not _warp.is_empty() else (walk_rate if st in LOCO else 1.0)
 	if dead_blend != null:
+		if hit_snap >= 0.0 and snap_next < 0.0 and st in HIT_SNAP_STATES:
+			snap_next = hit_snap   # smooth-34: a hit reaction snaps to its pose (see hit_snap)
 		_dead_play(clip, blend, hit_at)
 	else:
 		player.play(clip, blend * maxf(rate0, 0.05), 1.0)

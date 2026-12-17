@@ -22,6 +22,7 @@ const HudScript := preload("res://hud.gd")
 const FxScript := preload("res://fx.gd")
 const SfxScript := preload("res://sfx.gd")
 const HitArea := preload("res://hit_area.gd")
+const FootLockS := preload("res://foot_lock.gd")
 const HeroFiles := preload("res://hero_files.gd")     # fid29 seam (owned by fid29-heromaps): which file a hero loads
 const WeaponLook := preload("res://weapon_look.gd")   # fight-look-31: the weapons' materials
 const ShaderWarm := preload("res://shader_warm.gd")   # fid29: materials drawn once under the loading card
@@ -330,6 +331,7 @@ var _logic_time: float = 0.0
 # cq 019: co-op (a proof, coop.gd): the server's shared Guardian pool, clock and end
 var coop: Node
 var _coop_won: bool = false
+var _smooth: bool = false   # smooth-34 (config "smooth")
 var _frame_dt: float = 0.0   # this frame's length: a skill cast mid-frame has its cooldown shortened by it
 var _jlog: Dictionary = {"hits": [], "casts": [], "heals": [], "staggers": [], "presses": [], "guards": []}
 var stats: Dictionary = {"damage_dealt": 0, "damage_taken": 0, "hits": 0, "skill_uses": 0, "ally_damage": 0,
@@ -592,6 +594,14 @@ func _ready() -> void:
 	# on the mid and high tiers; the low tier and the six heroes play build 41's clips.
 	var mf: Variant = cfg.get("mocap_first", "kits" if ArenaScript.tier_of(cfg) != "low" else false)
 	AnimLib.mocap_first_kits_only = mf is String and str(mf) == "kits"
+	# smooth-34 (17 Dec 2026): smoother motion at 60 fps on the mid and high tiers: the drawn body's offset and lean
+	# follow velocity-continuously (fighter.gd _follow3) and the foot lock's legs use a soft IK near full reach
+	# (foot_lock.gd soft_ik). Presentation only. "smooth": false = scene-32 to the frame; "smooth_body" and
+	# "smooth_soft_ik" (0 = off) switch the parts. The hit reactions snap to their pose in 0.05 s ("smooth_hit_snap", -1 = off).
+	_smooth = bool(cfg.get("smooth", ArenaScript.tier_of(cfg) != "low"))
+	FighterScript.body_follow = _smooth and bool(cfg.get("smooth_body", true))
+	AnimatorScript.hit_snap = float(cfg.get("smooth_hit_snap", AnimatorScript.HIT_SNAP_S)) if _smooth else -1.0
+	FootLockS.soft_ik = float(cfg.get("smooth_soft_ik", 0.06)) if _smooth else 0.0
 	AnimLib.mocap_first = (mf as Array).duplicate() if mf is Array else (AnimLib.MOCAP_FIRST_DEFAULT.duplicate() if ((mf is bool and bool(mf)) or AnimLib.mocap_first_kits_only) else [])
 	# anim-readable (13 Nov 2026): every button's own body action, sized hit reactions, the Guardian's
 	# knockdown, the hero's intro and victory, breathing and turning steps. Presentation only (the

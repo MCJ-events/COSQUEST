@@ -1480,8 +1480,8 @@ func tick_visual(dt: float) -> void:
 		_shud_t = maxf(0.0, _shud_t - dt)
 		_shud_clock += dt
 		var sk: float = _shud_t / _shud_len
-		pos.x += sin(_shud_clock * 95.0) * _shud_amp * sk
-		pos.z += sin(_shud_clock * 71.0 + 1.1) * _shud_amp * 0.5 * sk
+		_shud_off = Vector3(sin(_shud_clock * 95.0) * _shud_amp * sk, 0.0, sin(_shud_clock * 71.0 + 1.1) * _shud_amp * 0.5 * sk)
+		pos += _shud_off
 	var sxz: float = 1.0
 	if _diss_t >= 0.0:
 		_diss_t += dt
@@ -1579,6 +1579,11 @@ func tick_visual(dt: float) -> void:
 		var kl: float = clampf((clampf(_mt / _mlen, 0.0, 1.0) - float(lp[0])) / (float(lp[1]) - float(lp[0])), 0.0, 1.0)
 		var shape: float = smoothstep(0.0, 0.22, kl) * smoothstep(1.0, 0.78, kl) if bool(lp[3]) else sin(kl * PI)
 		pos.y += float(lp[2]) * size_k * shape
+	if body_follow and anim.fid and dt > 0.0:
+		# smooth-34: the drawn body's offset and lean, velocity-continuous (see _follow3); the hit-stop shudder rides on top
+		pos = _follow3(0, pos - _shud_off, dt, BODY_FF_ACC) + _shud_off
+		rot = _follow3(1, rot, dt, BODY_FF_ACC_ROT)
+	_shud_off = Vector3.ZERO
 	body.position = pos
 	body.rotation = rot
 	body.scale = bscale
@@ -1654,6 +1659,43 @@ var _vr_prev: Vector3 = Vector3.ZERO
 
 
 ## The drawn body's offset from the fighter's position this frame, in the fighter's own frame (see ROOT_W).
+## smooth-34 (17 Dec 2026, mid/high, config "smooth"): the drawn body's offset and lean are the sum of a dozen
+## presentation layers (lunge, flinch give, knockback lean switched by the clip state, the guard's share, the plant, the
+## leap arc), several of which switch on or off in one frame. The probe at 60 fps found the drawn root changing speed
+## in one frame 6 to 7 times a second, mostly with the game position smooth. Each vector now follows its target like the
+## root (ROOT_W): the target's own motion is passed through (its speed may change at most FF_ACC per second), a jump is
+## eased out over a few frames with a critically damped spring. Smooth motion is unchanged; the shudder is not touched.
+static var body_follow: bool = false
+const BODY_W: float = 35.0
+const BODY_FF_ACC: float = 60.0          # m/s^2
+const BODY_FF_ACC_ROT: float = 90.0      # rad/s^2
+var _shud_off: Vector3 = Vector3.ZERO
+var _bf: Array = [null, null]            # per vector: [out, out velocity, target last frame, fed-forward velocity]
+
+
+func _follow3(i: int, t: Vector3, dt: float, ff_acc: float) -> Vector3:
+	var st: Variant = _bf[i]
+	if st == null or dead or ((st as Array)[0] as Vector3 - t).length() > (1.0 * size_k if i == 0 else 1.2):
+		_bf[i] = [t, Vector3.ZERO, t, Vector3.ZERO]
+		return t
+	var a: Array = st
+	var vt: Vector3 = (t - (a[2] as Vector3)) / dt
+	var dv: Vector3 = vt - (a[3] as Vector3)
+	if dv.length() > ff_acc * dt:
+		dv = dv * (ff_acc * dt / dv.length())
+	var ff: Vector3 = (a[3] as Vector3) + dv
+	var x: Vector3 = (a[0] as Vector3) - (t - ff * dt)
+	var v: Vector3 = (a[1] as Vector3) - ff
+	var subs: int = maxi(1, ceili(BODY_W * dt / 0.5))
+	var h: float = dt / float(subs)
+	for k in subs:
+		v += (-BODY_W * BODY_W * x - 2.0 * BODY_W * v) * h
+		x += v * h
+	var out: Vector3 = t + x
+	_bf[i] = [out, ff + v, t, ff]
+	return out
+
+
 func _root_follow(dt: float) -> Vector3:
 	if not (smooth_root or anim.fid) or dead:
 		_vr_pos = Vector3.INF

@@ -57,6 +57,12 @@ const STRETCH: float = 0.995
 const HEAD_MAX: float = 0.7
 const HEAD_STEP: float = 0.8       # the leg never straightens past this share of its length
 
+## smooth-34 (17 Dec 2026, mid/high, config "smooth_soft_ik"): soft IK. Two-bone IK clamped hard at full reach turns
+## a centimetre of goal into tens of degrees of knee in one frame as a planted leg straightens; the probe at 60 fps put
+## most of the hero's >300 deg/s joint-velocity jumps on the legs, on pinned legs near full reach. The reach is now
+## approached on an exponential over the last `soft_ik` of the leg, and the hips sink for the shorter reach so the
+## foot does not hover (+0.3 cm pinned height at 0.06). 0 = off (scene-32 to the frame).
+static var soft_ik: float = 0.0
 var frame_root: Node3D             # the fighter's model holder (its scale is the character's size)
 var floor_y: float = 0.0           # the paving under the fighter, world
 var size: float = 1.0
@@ -357,6 +363,8 @@ func _process_modification_with_delta(_delta: float) -> void:
 			var ha: Vector3 = xf * sk.get_bone_global_pose(int(l["up"])).origin
 			var kn: Vector3 = xf * sk.get_bone_global_pose(int(l["lo"])).origin
 			var leg: float = ((kn - ha).length() + (world.origin - kn).length()) * STRETCH
+			if soft_ik > 0.0:
+				leg *= 1.0 - soft_ik * 0.6   # smooth-34: the hips sink for the soft IK's shorter reach (no hovering foot)
 			var gw: Vector3 = l["goal_w"]
 			var dx: float = Vector2(gw.x - ha.x, gw.z - ha.z).length()
 			var dy: float = ha.y - gw.y
@@ -460,6 +468,15 @@ func _solve(sk: Skeleton3D, up: int, lo: int, foot: int, goal: Vector3, l: Dicti
 		return
 	var to: Vector3 = goal - a
 	var d: float = clampf(to.length(), absf(l1 - l2) + 1e-4, (l1 + l2) * STRETCH)
+	if soft_ik > 0.0:
+		# smooth-34: soft IK (the reach is approached on an exponential, never hit): near a straight leg a hard clamp
+		# turns a centimetre of the goal into tens of degrees of knee in one frame
+		var lmax: float = (l1 + l2) * STRETCH
+		var ls: float = lmax * (1.0 - soft_ik)
+		var raw: float = to.length()
+		if raw > ls:
+			var sl: float = lmax - ls
+			d = ls + sl * (1.0 - exp(-(raw - ls) / sl))
 	if to.length_squared() < 1e-10:
 		return
 	var dir: Vector3 = to.normalized()
