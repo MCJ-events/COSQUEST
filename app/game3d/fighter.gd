@@ -1576,11 +1576,14 @@ func tick_visual(dt: float) -> void:
 		if ge > 0.001:
 			pos += Vector3(anim._flinch_dir.x, 0.0, anim._flinch_dir.z) * GIVE_M * size_k * ge
 			pos.y -= GIVE_DROP * size_k * ge
-	pos += _root_follow(dt)
+	# smooth-35: these two cancel the fighter's own position steps in the same frame; they go on after the body follow
+	# (eased, they lagged the steps they cancel: the ally's path flicker came through at 19 px)
+	var comp: Vector3 = _root_follow(dt)
 	if real_speed and _jit > 0.02 and not dead:
 		# drawn on the smoothed path while the game jitters the fighter
 		var off: Vector3 = global_basis.orthonormalized().inverse() * ((_smooth_pos - global_position) * _jit)
-		pos += Vector3(off.x, 0.0, off.z)
+		comp += Vector3(off.x, 0.0, off.z)
+	pos += comp
 	var bscale := Vector3(sc * sxz, sc * (1.0 + 0.6 * (1.0 - sxz)) * maxf(0.05, sxz), sc * sxz)
 	# build 21: the lower foot on the paving, with this frame's lean and offsets (see _plant_target)
 	# anim-readable: the readable clips crouch and rise more, so the plant follows faster (no float on the way back up)
@@ -1597,8 +1600,16 @@ func tick_visual(dt: float) -> void:
 		pos.y += float(lp[2]) * size_k * shape
 	if body_follow and anim.fid and dt > 0.0:
 		# smooth-34: the drawn body's offset and lean, velocity-continuous (see _follow3); the hit-stop shudder rides on top
-		pos = _follow3(0, pos - _shud_off, dt, BODY_FF_ACC) + _shud_off
+		# smooth-35: eased in the world frame (the offsets are in the fighter's own frame, which turns with every snap of
+		# its yaw: eased there, a snap swung the drawn body round the fighter)
+		var gb: Basis = global_basis.orthonormalized()
+		pos = gb.inverse() * _follow3(0, gb * (pos - _shud_off - comp), dt, BODY_FF_ACC) + _shud_off + comp
+		# smooth-35: pitch and roll only. The yaw is already eased (_vis_yaw, TURN_RATE) and its lag term steps by the
+		# opposite of every snap of the fighter's own yaw, so easing it here let each snap through as a turn spike (ally
+		# turn spikes 5.5 -> 10.3/s, on-screen jitter p95 9 -> 22 px on seed 11)
+		var ry: float = rot.y
 		rot = _follow3(1, rot, dt, BODY_FF_ACC_ROT)
+		rot.y = ry
 	_shud_off = Vector3.ZERO
 	body.position = pos
 	body.rotation = rot
