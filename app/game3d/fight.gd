@@ -2141,6 +2141,7 @@ func _stick_world() -> Vector3:
 
 func _process(dt: float) -> void:
 	_frame_dt = dt
+	_frame_n33 += 1
 	# look-fight: the KO beat slows Engine.time_scale (only once the fight is over, so the
 	# simulation never sees it); the end beat and the feel timers run on real time
 	var real_dt: float = dt / maxf(0.05, Engine.time_scale)
@@ -2966,13 +2967,40 @@ func _apply_hit(src: FighterScript, dst: FighterScript, info: Dictionary) -> voi
 	var contact: Vector3 = dst.chest_pos() - away.normalized() * 0.45 * dst.size_k   # on the body's surface, facing the blow
 	if fx.fxc and src == hero and not crit:
 		tint = (_swing_cols(heavy)[0] as Color)
-	fx.sparks(contact, tint, amount, crit, away)
-	if fx.fxc and src == hero:
-		fx.impact(contact, dst.position, _swing_cols(heavy), 1.0 if crit else (0.7 if heavy else 0.3))
-	if heavy and src == hero:
-		fx.dust(dst.position, amount >= 140)
-	if crit:
-		fx.decal(fx.SCORCH, dst.position + away.normalized() * 0.3, 1.1 + 0.3 * dst.size_k, Color(0.12, 0.08, 0.07, 0.6), 3.0)
+	if _feel33():
+		# feel-33 (presentation): the burst, the zone reaction and the crit flash land together on the strike's contact
+		# frame (with the flash and recoil above), at the height the blow found, not on the hitbox's first overlap
+		var kind33: String = str(info.get("kind", ""))
+		var sk33: float = 1.4 if crit else (1.0 if heavy else FEEL33_LIGHT)
+		if kind33 in ["charge", "whirl", "split", "slam"]:
+			sk33 = maxf(sk33, 1.1)
+		if dst == enemy and (_enemy_state == "windup" or dst.anim.busy_action()):
+			sk33 *= FEEL33_ARMOUR
+		var amount33: int = amount
+		var heavy33: bool = heavy
+		var tint33: Color = tint
+		present.append(func() -> void:
+			var zone: int = _hit_zone(src, dst, kind33)
+			var at: Vector3 = _zone_contact(dst, away, zone, src, kind33)
+			fx.sparks(at, tint33, amount33, crit, away)
+			if fx.fxc and src == hero:
+				fx.impact(at, dst.position, _swing_cols(heavy33), 1.0 if crit else (0.7 if heavy33 else 0.3))
+			if (heavy33 or crit or sk33 >= 1.1) and not (dst == enemy and src != hero and not heavy33):
+				fx.dust(dst.position - away.normalized() * 0.2 * dst.size_k, amount33 >= 140 or crit)
+			if crit:
+				fx.decal(fx.SCORCH, dst.position + away.normalized() * 0.3, 1.1 + 0.3 * dst.size_k, Color(0.12, 0.08, 0.07, 0.6), 3.0)
+				hud.flash_screen(FEEL33_CRIT_FLASH)
+			if not dst.dead:
+				dst.zone_react(zone, away, sk33)
+			_f33_log.append([_frame_n33, str(dst.role), zone, snappedf(sk33, 0.01)]))
+	else:
+		fx.sparks(contact, tint, amount, crit, away)
+		if fx.fxc and src == hero:
+			fx.impact(contact, dst.position, _swing_cols(heavy), 1.0 if crit else (0.7 if heavy else 0.3))
+		if heavy and src == hero:
+			fx.dust(dst.position, amount >= 140)
+		if crit:
+			fx.decal(fx.SCORCH, dst.position + away.normalized() * 0.3, 1.1 + 0.3 * dst.size_k, Color(0.12, 0.08, 0.07, 0.6), 3.0)
 	var stop: float = float(info.get("stop", 3.0 / 60.0))
 	if src == hero or dst == hero:
 		_hitstop = maxf(_hitstop, stop * (1.4 if crit else 1.0))
@@ -2998,10 +3026,25 @@ func _apply_hit(src: FighterScript, dst: FighterScript, info: Dictionary) -> voi
 		_shake_cam(0.1 if dst.team == 1 else 0.14, 0.2)
 	# Touch: the hero's own blows and blows on the hero (an ally's or the boss's on the ally stay quiet).
 	if src == hero and dst == enemy:
-		_buzz("hit_heavy" if heavy or crit else "hit", 1.0 if crit else (0.8 if heavy else 0.4))
+		if _feel33():
+			var bk: String = "hit_heavy" if heavy or crit else "hit"
+			var bs: float = 1.0 if crit else (0.8 if heavy else 0.4)
+			present.append(func() -> void: _buzz(bk, bs))   # feel-33: the click on the contact frame
+		else:
+			_buzz("hit_heavy" if heavy or crit else "hit", 1.0 if crit else (0.8 if heavy else 0.4))
 		if dst == enemy and (crit or amount >= 170):
 			fx.coin(enemy.head_pos() + Vector3(rng.randf_range(-0.6, 0.6), 0.0, 0.0))
-	sfx.play("hit_heavy" if heavy or crit else "hit", 0.9 if dst == enemy else 1.1)
+	if _feel33():
+		# feel-33: the thud on the contact frame, with the burst (sound sync)
+		var snd: String = "hit_heavy" if heavy or crit else "hit"
+		var pit: float = 0.9 if dst == enemy else 1.1
+		var snap: bool = heavy or crit
+		present.append(func() -> void:
+			sfx.play(snd, pit)
+			if snap:
+				sfx.play("hit", pit * 1.45))
+	else:
+		sfx.play("hit_heavy" if heavy or crit else "hit", 0.9 if dst == enemy else 1.1)
 	if crit:
 		stats["crits"] = int(stats["crits"]) + 1
 		sfx.crit()
@@ -3054,6 +3097,55 @@ func _apply_hit(src: FighterScript, dst: FighterScript, info: Dictionary) -> voi
 			_ko_begin("hero_ko", hero)
 		if dst == ally:
 			_update_players()
+
+
+## feel-33 (mid, high; look "feel33"): zone hit reactions, contact-timed bursts at the struck height, a dust kick under
+## a heavy blow on any fighter, a short screen flash on a crit (fight.gd _apply_hit). Presentation only: nothing here reads
+## or writes the seeded rng, hp, positions or states. Off: look {"feel33": false} = scene-32 to the frame.
+const FEEL33_LIGHT: float = 0.65        # a light blow's reaction strength (heavy 1, crit 1.4, a skill 1.1)
+const FEEL33_ARMOUR: float = 0.75       # the Guardian mid-swing takes it on its armour
+const FEEL33_CRIT_FLASH: float = 0.10   # the crit's screen flash (alpha; hud caps it at 0.35)
+const FEEL33_VICTIM_EXTRA: float = 0.083 # victim-only frames (5 f) past the shared stop on a crit, parry, ult or big hurt
+const ZONE_HEAD: float = 0.74           # the striking hand above this share of the victim's height = a head blow
+const ZONE_LEGS: float = 0.36           # under this = the legs
+var _f33_log: Array = []                # [frame, victim role, zone, strength] per reaction (the measure script reads it)
+var _frame_n33: int = 0
+
+
+func _feel33() -> bool:
+	return arena != null and bool((arena.get("look") as Dictionary).get("feel33", false))
+
+
+## Which part of `dst` a blow from `src` finds: the striking hand's height (the hand nearer the victim) against the
+## victim's height. Bolts, shots and spins: the torso.
+func _hit_zone(src: FighterScript, dst: FighterScript, kind: String) -> int:
+	if src == null or dst == null or kind in REACT_UNTIMED:
+		return 1
+	var best: Vector3 = Vector3.INF
+	var bd: float = INF
+	for bn: String in ["RightHand", "LeftHand", "RightFoot", "LeftFoot"]:
+		var p: Vector3 = src.bone_pos(bn)
+		if p == Vector3.INF:
+			continue
+		var d: float = _flat(p - dst.position).length()
+		if d < bd:
+			bd = d
+			best = p
+	if best == Vector3.INF:
+		return 1
+	var rel: float = (best.y - dst.global_position.y) / (FighterScript.HEIGHT * dst.size_k)
+	if rel >= ZONE_HEAD:
+		return 2
+	if rel <= ZONE_LEGS:
+		return 0
+	return 1
+
+
+## The contact point for zone `zone`: on the body's surface facing the blow, at the zone's height.
+func _zone_contact(dst: FighterScript, away: Vector3, zone: int, _src: FighterScript, _kind: String) -> Vector3:
+	var hk: float = [0.3, 0.6, 0.86][clampi(zone, 0, 2)]
+	var r: float = [0.32, 0.45, 0.3][clampi(zone, 0, 2)]
+	return dst.global_position + Vector3(0.0, FighterScript.HEIGHT * dst.size_k * hk, 0.0) - away.normalized() * r * dst.size_k
 
 
 ## react-17dec (presentation only): runs `calls` when `src`'s strike reaches its authored contact (anim _warp[3]),
@@ -3874,6 +3966,9 @@ func _apply_camera(dt: float) -> void:
 	if sh != Vector3.ZERO:
 		pos += basis * Vector3(sh.x, sh.y, 0.0)
 		basis = basis * Basis(Vector3(0, 0, 1), sh.z)
+	var shr: Vector2 = feel.shake_rot(_shake_clock)
+	if shr != Vector2.ZERO:
+		basis = basis * Basis.from_euler(Vector3(shr.x, shr.y, 0.0))
 	# the kick: a short push of the view along the blow, springing back
 	_kick = _kick.lerp(Vector3.ZERO, 1.0 - exp(-dt * 12.0))
 	pos += _kick * (0.3 if _reduce_motion else 1.0)
@@ -3921,6 +4016,7 @@ const LOSS_HOLD_S: float = 1.05        # DEFEATED: calm, the buttons under 2 s a
 
 ## The camera side of a moment: shake (with its budget), zoom punch, a push along the blow.
 func _feel_cam(name: String, dir: Vector3 = Vector3.ZERO) -> void:
+	feel.f33 = _feel33()
 	feel.shake(name, fight_time, _action == "dodge")
 	var z: float = feel.zoom(name)
 	if z > 0.0:
@@ -3960,7 +4056,16 @@ func _feel_hit(name: String, dst: FighterScript, sim_stop: float, away: Vector3,
 	_feel_cam(name, away)
 	feel.stop(name, sim_stop)
 	var hold: float = maxf(sim_stop, float(FeelScript.moment(name).get("stop", 0.0)))
-	if dst != null and hold > 0.0:
+	if feel.f33:
+		# feel-33 (R11 1.5, 1.7): the hold at the fighter-norm stop, the victim a few frames past the attacker on the big
+		# blows, and its shudder a little wider (the attacker never shudders)
+		hold = maxf(sim_stop, minf(float(FeelScript.STOP33.get(name, hold)), FeelScript.STOP33_CAP))
+		if dst != null and name in ["crit", "parry", "ult", "hurt_heavy"]:
+			dst.hit_pause(FEEL33_VICTIM_EXTRA)
+			hold += FEEL33_VICTIM_EXTRA
+		if dst != null and hold > 0.0:
+			dst.shudder(hold, (0.08 if name in ["crit", "heavy", "ult", "hurt_heavy", "skill_m", "skill_l"] else 0.05) * dst.size_k)
+	elif dst != null and hold > 0.0:
 		dst.shudder(hold, (0.07 if name in ["crit", "heavy", "ult", "hurt_heavy"] else 0.045) * dst.size_k)
 	feel.wash(name, FeelScript.HURT if dst == hero else (FeelScript.ALLY_MID if src == ally else FeelScript.HERO_MID))
 

@@ -110,12 +110,12 @@ const TIER_LOOK: Dictionary = {
 	"mid": {"real": true, "skin": "simple", "ibl": true, "cam": "close", "beats": true, "hit_order": true, "self_shadow": false, "key_yaw": REAL_KEY_YAW, "key_elev_min": REAL_KEY_ELEV_MIN, "ground_k": "auto",
 		"fx_gain": 0.6, "fx_cap": 0.5,
 		"fid_street": true, "fid_dressing": true, "fid_heromaps": true, "fid_charshade": true, "fid_combat": true,
-		"fid_lightcam": true, "aa": "msaa2", "fl31": true},
+		"fid_lightcam": true, "aa": "msaa2", "fl31": true, "feel33": true},
 	"high": {"real": true, "skin": "full", "ibl": true, "shadows": true, "grade": "base", "hero_lod": 0, "scale": 1.0,
 		"cam": "close", "beats": true, "hit_order": true, "self_shadow": false, "key_yaw": REAL_KEY_YAW, "key_elev_min": REAL_KEY_ELEV_MIN, "ground_k": "auto", "soft_shadows": true,
 		"fx_gain": 0.6, "fx_cap": 0.5, "dof": true,
 		"fid_street": true, "fid_dressing": true, "fid_heromaps": true, "fid_charshade": true, "fid_combat": true,
-		"fid_lightcam": true, "aa": "msaa4", "fl31": true, "sc32": true, "sc_post": true},
+		"fid_lightcam": true, "aa": "msaa4", "fl31": true, "sc32": true, "sc_post": true, "feel33": true},
 }
 ## fight-look-31 (19 Nov 2026, the graphics pass after Mark's "the graphics, they're horrible"; report in
 ## cosquest-review/fight-look-31): one look key, "fl31", on mid and high (never low), with a sub-key per part so each

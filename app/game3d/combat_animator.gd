@@ -174,6 +174,16 @@ const VICTORY_BREATH: float = 1.6        # the chest heaves a little more after 
 var _flinch_t: float = -1.0      # fight-anim: seconds into the current flinch (-1 = none)
 var _flinch_k: float = 0.0       # its strength
 var _flinch_dir: Vector3 = Vector3.ZERO   # the push, in the character's own frame (+Z forward)
+## feel-33 (mid, high): the zone hit reaction on top of everything (fight.gd _feel33_react): which part of the body the
+## blow found (0 legs, 1 torso, 2 head), its strength (0.6 light .. 1.4 crit), the push in the character's frame, and the
+## seconds since. A spring envelope: a 45 ms snap, then a damped return that overshoots ~8 % (the body settles back).
+var _zr_t: float = -1.0
+var _zr_k: float = 0.0
+var _zr_zone: int = 1
+var _zr_dir: Vector3 = Vector3(0, 0, -1)
+const ZR_IN: float = 0.045
+var zr_size: float = 1.0      # the fighter's size_k (fighter.gd zone_react), so a big body is shoved further
+const ZR_ZETA: float = 0.62
 ## moves-fix-32 (mid, high): a blow taken on the guard. Build 31 fired the stagger clip off the block's 0.5 m push, so a good
 ## block looked like being hit (the guard broke into a stumble, the sword dropped). The guard clip now holds and this recoil
 ## plays on it instead: the trunk rocks back, the arms are driven in toward the chest behind the blade, then it recovers
@@ -967,6 +977,58 @@ func flinch(push: Vector3, strength: float) -> void:
 		_hit_clip(_flinch_dir, strength)
 
 
+## feel-33: a zone hit reaction (see _zr_t). `push` is the blow's direction in the world.
+func zone_hit(zone: int, push: Vector3, strength: float) -> void:
+	if layer == null or layer.frame_root == null or not layer.frame_root.is_inside_tree():
+		return
+	var local: Vector3 = layer.frame_root.global_basis.orthonormalized().inverse() * Vector3(push.x, 0.0, push.z)
+	if local.length_squared() < 0.0001:
+		local = Vector3(0, 0, -1)
+	_zr_dir = local.normalized()
+	_zr_k = maxf(strength, _zr_k * absf(_zr_env()) if _zr_t >= 0.0 else 0.0)
+	_zr_zone = zone
+	_zr_t = 0.0
+
+
+## The envelope: 0 -> 1 over ZR_IN (ease out), then a damped spring back to 0 (natural frequency slower for a heavier
+## blow, so a heavy one holds and sways longer), ending after ZR_LEN.
+func _zr_env() -> float:
+	if _zr_t < 0.0:
+		return 0.0
+	if _zr_t < ZR_IN:
+		var u: float = _zr_t / ZR_IN
+		return u * (2.0 - u)
+	var w: float = lerpf(15.0, 9.0, clampf((_zr_k - 0.6) / 0.8, 0.0, 1.0))
+	var x: float = _zr_t - ZR_IN
+	var wd: float = w * sqrt(1.0 - ZR_ZETA * ZR_ZETA)
+	return exp(-ZR_ZETA * w * x) * (cos(wd * x) + ZR_ZETA / sqrt(1.0 - ZR_ZETA * ZR_ZETA) * sin(wd * x))
+
+
+## The zone reaction's channels (degrees, metres) at this moment. Pushed back is -Z, to its left +X.
+func _zone_pose() -> Dictionary:
+	var e: float = _zr_env() * _zr_k
+	if absf(e) < 0.002:
+		return {}
+	var d: Vector3 = _zr_dir
+	var side: float = d.x
+	var back: float = -d.z    # 1 = pushed straight back
+	var h: float = zr_size
+	match _zr_zone:
+		2:  # head: the head snaps away from the blow, the chest follows a little, the hips barely move
+			return {"head_lean": -30.0 * e * back, "head_yaw": 24.0 * e * side, "head_tilt": 18.0 * e * side,
+				"spine_lean": -9.0 * e * back, "spine_tilt": 8.0 * e * side,
+				"r_side": 10.0 * e, "l_side": 10.0 * e,
+				"hips_x": 0.05 * e * d.x * h, "hips_z": 0.05 * e * d.z * h}
+		0:  # legs: the knees give (the hips drop) and the body pitches over the struck leg
+			return {"spine_lean": 12.0 * e, "spine_tilt": 10.0 * e * side, "head_lean": 8.0 * e,
+				"r_side": 14.0 * e, "l_side": 14.0 * e, "r_bend": 10.0 * e, "l_bend": 10.0 * e,
+				"hips_y": -0.09 * e * h, "hips_x": 0.04 * e * d.x * h, "hips_z": 0.04 * e * d.z * h}
+		_:  # torso: the hips are driven back along the blow and the body folds round it, the head whips forward
+			return {"spine_lean": 16.0 * e * back, "spine_tilt": 10.0 * e * side, "spine_yaw": 12.0 * e * side,
+				"head_lean": 12.0 * e * back, "r_fwd": 10.0 * e, "l_fwd": 10.0 * e, "r_bend": 14.0 * e, "l_bend": 14.0 * e,
+				"hips_x": 0.13 * e * d.x * h, "hips_z": 0.13 * e * d.z * h, "hips_y": -0.03 * e * h}
+
+
 ## fid29 combat: the captured recoil for a blow pushing the body along `d` (its own frame, +Z forward): the
 ## two strongest of front (pushed back), back (pushed forward), left and right, weighted by how much of the push
 ## each is; a heavy blow from the front takes the head hit. A side with no clip on this hero: the procedural
@@ -1047,6 +1109,11 @@ func update(dt: float, speed_now: float, dead: bool) -> void:
 		if _flinch_t > FLINCH_IN + FLINCH_OUT:
 			_flinch_t = -1.0
 			_flinch_k = 0.0
+	if _zr_t >= 0.0 and (not frozen or _zr_t < ZR_IN):
+		_zr_t += dt
+		if _zr_t > ZR_IN + 0.9:
+			_zr_t = -1.0
+			_zr_k = 0.0
 	if _add_t >= 0.0 and (not frozen or _add_t < FLINCH_IN):
 		_add_t += dt
 		if _add_t > _add_len:
@@ -1202,6 +1269,11 @@ func update(dt: float, speed_now: float, dead: bool) -> void:
 			p = p.duplicate()
 			for k: String in fl:
 				p[k] = float(p.get(k, 0.0)) + float(fl[k])
+		var zp: Dictionary = _zone_pose() if not dead else {}
+		if not zp.is_empty():
+			p = p.duplicate()
+			for k: String in zp:
+				p[k] = float(p.get(k, 0.0)) + float(zp[k])
 		layer.pose = p
 		var dw: float = maxf(arm_droop, char_droop) if (state in DROOP_STATES and not dead and not (fid and _own_arms())) else 0.0
 		layer.droop_free = char_droop_free if char_droop > arm_droop else PoseLayer.DROOP_FREE

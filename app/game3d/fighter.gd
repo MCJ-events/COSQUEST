@@ -1227,6 +1227,15 @@ func hurt_pop(push: Vector3 = Vector3.ZERO, strength: float = 0.8) -> void:
 	anim.flinch(push, strength)
 
 
+## feel-33 (mid, high): the zone hit reaction (combat_animator.gd zone_hit): `zone` 0 legs, 1 torso, 2 head, `push` the
+## blow's direction in the world, `strength` 0.6 light .. 1.4 crit. Drawing only.
+func zone_react(zone: int, push: Vector3, strength: float) -> void:
+	if anim == null or dead:
+		return
+	anim.zr_size = size_k
+	anim.zone_hit(zone, push, strength)
+
+
 ## fight-anim: a blow the body takes without a new clip (a block, a barrier): the recoil only.
 func flinch(push: Vector3, strength: float) -> void:
 	anim.flinch(push, strength)

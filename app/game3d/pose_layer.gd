@@ -33,6 +33,10 @@ const ROLES: Dictionary = {
 	"l_fore": ["LeftForeArm", "lowerarm_l", "forearm.L", "LowerArm_L", "LeftLowerArm"],
 	"r_hand": ["RightHand", "hand_r", "hand.R", "Hand_R"],
 	"l_hand": ["LeftHand", "hand_l", "hand.L", "Hand_L"],
+	# feel-33: the zone hit reactions' head whip and hips shove
+	"neck": ["Neck", "neck_01", "neck"],
+	"head": ["Head", "head"],
+	"hips": ["Hips", "pelvis", "hips", "Pelvis"],
 }
 
 
@@ -135,6 +139,19 @@ func _process_modification_with_delta(_delta: float) -> void:
 	# open hand rests palm in instead of facing the camera (the models have no finger bones)
 	_twist(skel, "r_hand", "r_fore", -_c("r_twist"))
 	_twist(skel, "l_hand", "l_fore", _c("l_twist"))
+	# feel-33 (fight.gd zone hits, mid/high): the head whips with a blow (neck 40 %, head the rest) and the hips are
+	# shoved along it, in metres of the character's frame (the foot lock after this layer keeps planted feet down)
+	if pose.has("head_lean") or pose.has("head_yaw") or pose.has("head_tilt"):
+		var hb := Basis.from_euler(Vector3(deg_to_rad(_c("head_lean")), deg_to_rad(_c("head_yaw")), deg_to_rad(_c("head_tilt"))), EULER_ORDER_YXZ)
+		_turn(skel, "neck", hb.slerp(Basis.IDENTITY, 0.6), s)
+		_turn(skel, "head", hb.slerp(Basis.IDENTITY, 0.4), s)
+	if pose.has("hips_x") or pose.has("hips_y") or pose.has("hips_z"):
+		var off := Vector3(_c("hips_x"), _c("hips_y"), _c("hips_z"))
+		if _bones.has("hips") and off.length_squared() > 1e-8:
+			var hi: int = _bones["hips"]
+			var g: Transform3D = skel.get_bone_global_pose(hi)
+			g.origin += skel.global_basis.inverse() * (frame_root.global_basis.orthonormalized() * off)
+			skel.set_bone_global_pose(hi, g)
 
 
 func _twist(skel: Skeleton3D, hand: String, fore: String, deg: float) -> void:

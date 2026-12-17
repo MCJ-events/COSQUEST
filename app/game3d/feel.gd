@@ -80,6 +80,20 @@ const CREAM := Color("#FFF8EC")
 
 var reduce_motion: bool = false
 
+## feel-33 (mid, high; fight.gd sets f33 from look "feel33"): the fighting-game numbers (research R11 sections 1-2):
+## presentation stops near the fighter norm (light 6 f, heavy 11 f, crit 14 f at 60 fps; capped 20 f), no camera shake on
+## light hits or blocks, and a rotation-led shake (trauma squared, <= 2.5 deg, <= 4 cm) for the heavy moments. The KO
+## moments keep the table (their beat is timed off it). Off = the section 7 table to the frame.
+var f33: bool = false
+const STOP33: Dictionary = {"light": 0.1, "heavy": 0.183, "crit": 0.233, "skill_s": 0.117, "skill_m": 0.15, "skill_l": 0.167,
+	"ult": 0.25, "hurt": 0.1, "hurt_heavy": 0.167, "block": 0.083, "parry": 0.233}
+const STOP33_CAP: float = 0.333
+const TRAUMA33: Dictionary = {"heavy": 0.42, "crit": 0.62, "skill_s": 0.32, "skill_m": 0.42, "skill_l": 0.5, "ult": 0.7,
+	"hurt": 0.34, "hurt_heavy": 0.52, "parry": 0.5, "boss_slam": 0.38, "enrage": 0.3}
+const NO_SHAKE33: Array[String] = ["light", "block"]
+const SHAKE33_OFF_M: float = 0.04
+const SHAKE33_ROT: Vector3 = Vector3(0.0436, 0.0436, 0.0349)   # pitch, yaw, roll (rad) at trauma 1: 2.5, 2.5, 2 deg
+
 # shake: the envelope's peak and how long it has to fall from it
 var trauma: float = 0.0
 var _trauma_rate: float = 0.0
@@ -115,6 +129,10 @@ static func moment(name: String) -> Dictionary:
 func shake(name: String, fight_time: float, dodging: bool) -> void:
 	var m: Dictionary = moment(name)
 	var tr: float = float(m.get("trauma", 0.0))
+	if f33:
+		if name in NO_SHAKE33:
+			return
+		tr = float(TRAUMA33.get(name, tr))
 	if tr <= 0.0:
 		return
 	var key: bool = name.ends_with("_ko")
@@ -140,7 +158,19 @@ func shake_offset(clock: float) -> Vector3:
 	var nx: float = sin(clock * 47.0) * 0.6 + sin(clock * 83.0 + 1.3) * 0.4
 	var ny: float = sin(clock * 53.0 + 2.1) * 0.6 + sin(clock * 97.0 + 0.4) * 0.4
 	var nr: float = sin(clock * 41.0 + 0.7)
+	if f33:
+		var t2: float = trauma * trauma
+		return Vector3(nx * SHAKE33_OFF_M * t2, ny * SHAKE33_OFF_M * t2, nr * SHAKE33_ROT.z * t2)
 	return Vector3(nx * SHAKE_CAP_M * trauma, ny * SHAKE_CAP_M * trauma, nr * SHAKE_ROLL * trauma)
+
+
+## feel-33: this frame's shake pitch and yaw (radians; x pitch, y yaw), trauma squared. Zero with f33 off.
+func shake_rot(clock: float) -> Vector2:
+	if not f33 or trauma <= 0.0:
+		return Vector2.ZERO
+	var t2: float = trauma * trauma
+	return Vector2((sin(clock * 37.0 + 0.3) * 0.6 + sin(clock * 71.0 + 2.2) * 0.4) * SHAKE33_ROT.x * t2,
+		(sin(clock * 43.0 + 1.7) * 0.6 + sin(clock * 89.0 + 0.9) * 0.4) * SHAKE33_ROT.y * t2)
 
 
 ## The zoom punch for moment `name`, as a fraction of the field of view (0 under Reduce motion).
@@ -153,6 +183,8 @@ func zoom(name: String) -> float:
 ## The presentation hit-stop: holds the look `want - sim` longer than the simulation does.
 func stop(name: String, sim_stop: float) -> void:
 	var want: float = float(moment(name).get("stop", 0.0))
+	if f33 and STOP33.has(name):
+		want = minf(float(STOP33[name]), STOP33_CAP)
 	vis_stop = maxf(vis_stop, want - maxf(0.0, sim_stop))
 
 
