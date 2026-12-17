@@ -78,6 +78,9 @@ func build(p: Node3D, ground: Dictionary) -> void:
 	var uk: bool = region == "uk"
 	_along_roads(lamp, us, uk, region)
 	_squares(lamp)
+	var lk0: Dictionary = p.get("_look")
+	if bool(lk0.get("sc32", false)) and bool(lk0.get("sc_dress", true)):
+		_sc_ring(lamp)
 	_junctions(us, uk)
 	if uk:
 		for c: Array in _roads.get("crossings"):
@@ -525,6 +528,60 @@ var _imp_mat: Material
 
 
 ## Which look this place has: mid and high (look "real") get the real dressing unless the look turns it off.
+## scene-32 (sc_dress): the square round the fight was empty paving to the frame's edge. A dressed band just outside
+## the fight's clear rect (SC_RING_IN..SC_RING_OUT metres out, every SC_RING_STEP m round it): benches and planters
+## facing in, lamp posts, bins, A-boards, a cafe set, bollard pairs, each spot checked like every other prop (roads,
+## buildings, water, landmarks); presentation only, outside the clear rect, so nothing a fighter can reach changes.
+const SC_RING_IN: float = 1.8
+const SC_RING_OUT: float = 6.0
+const SC_RING_STEP: float = 2.6
+
+
+func _sc_ring(lamp: String) -> void:
+	var lamp_h: float = float(Props.info(lamp).get("h", 5.0))
+	var n: int = 0
+	for band: float in [SC_RING_IN, (SC_RING_IN + SC_RING_OUT) * 0.5, SC_RING_OUT]:
+		var r: Rect2 = _clear.grow(band)
+		var pts: Array[Vector2] = [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
+		for i in 4:
+			var a: Vector2 = pts[i]
+			var b: Vector2 = pts[(i + 1) % 4]
+			var len: float = a.distance_to(b)
+			var d: Vector2 = (b - a) / len
+			var inward: Vector2 = Vector2(d.y, -d.x)     # the rect is walked clockwise in x/z: this points into it
+			var s0: float = h01(a, band) * SC_RING_STEP
+			var s: float = s0
+			while s < len:
+				var q: Vector2 = a + d * s + Vector2(h01(a + d * s, 7.0) - 0.5, h01(a + d * s, 8.0) - 0.5) * 0.8
+				var hv: float = h01(q, 11.0 + band)
+				var face: float = atan2(inward.x, inward.y)
+				if free_spot(q, hv < 0.2, 0.3):
+					if hv < 0.16:
+						_put(lamp, 0, q, face)
+						_bake.call("post", q, lamp_h)
+					elif hv < 0.40:
+						_put("bench", 0, q, face)
+						_bake.call("blob", q, 0.8, 0.8)
+					elif hv < 0.58:
+						_put("planter", 0, q, face)
+						_bake.call("blob", q, 0.8, 1.2)
+					elif hv < 0.66:
+						_put("bin", 0, q, face)
+					elif hv < 0.74 and _real:
+						_put_photo("standing_chalkboard_01", q, face)
+					elif hv < 0.80 and _real:
+						_put_photo("outdoor_table_chair_set_01", q, face)
+						_bake.call("blob", q, 1.0, 1.4)
+					elif hv < 0.88 and _real:
+						_put_photo("utility_box_01" if hv < 0.84 else "utility_box_02", q, face)
+					else:
+						_put("bollard", 0, q, 0.0)
+						_put("bollard", 0, q + d * 1.2, 0.0)
+					n += 1
+				s += SC_RING_STEP * (0.8 + 0.4 * h01(q, 13.0))
+	print("CQ scene32 ring props=%d clear=%s" % [n, str(_clear)])
+
+
 func _real_mode(p: Node3D) -> void:
 	var lk: Dictionary = p.get("_look")
 	_real = bool(lk.get("real", false)) and bool(lk.get("fid_dressing", false))

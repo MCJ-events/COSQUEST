@@ -1132,6 +1132,18 @@ func _face_fill_update() -> void:
 			f.face_life.target = tgt
 
 
+## scene-32: the high tier's scene post pass (scene_post.gd), made once the camera exists; look "sc_post".
+var _sc_post: CanvasLayer
+func _scene_post_update() -> void:
+	if _sc_post != null or arena == null or cam == null or _headless:
+		return
+	var lk: Dictionary = arena.get("look")
+	if not bool(lk.get("sc_post", false)):
+		return
+	_sc_post = (preload("res://scene_post.gd") as GDScript).make(self, lk)
+	_log("scene32 post on")
+
+
 func _dof_update() -> void:
 	if arena == null or cam == null or hero == null or not (bool((arena.get("look") as Dictionary).get("dof", false)) or _lc):
 		return
@@ -2179,6 +2191,7 @@ func _process(dt: float) -> void:
 	_beat_camera()
 	_dof_update()
 	_face_fill_update()
+	_scene_post_update()
 	_lightcam_update(real_dt)
 	_sync_hud()
 	if _headless and (not _lat_move.is_empty() or not _lat_atk.is_empty()):

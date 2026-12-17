@@ -115,7 +115,7 @@ const TIER_LOOK: Dictionary = {
 		"cam": "close", "beats": true, "hit_order": true, "self_shadow": false, "key_yaw": REAL_KEY_YAW, "key_elev_min": REAL_KEY_ELEV_MIN, "ground_k": "auto", "soft_shadows": true,
 		"fx_gain": 0.6, "fx_cap": 0.5, "dof": true,
 		"fid_street": true, "fid_dressing": true, "fid_heromaps": true, "fid_charshade": true, "fid_combat": true,
-		"fid_lightcam": true, "aa": "msaa4", "fl31": true},
+		"fid_lightcam": true, "aa": "msaa4", "fl31": true, "sc32": true, "sc_post": true},
 }
 ## fight-look-31 (19 Nov 2026, the graphics pass after Mark's "the graphics, they're horrible"; report in
 ## cosquest-review/fight-look-31): one look key, "fl31", on mid and high (never low), with a sub-key per part so each
@@ -134,6 +134,11 @@ const TIER_LOOK: Dictionary = {
 ##   fl_motion the DASH's lean, the stiff intro hands, Bram's face at rest (fight.gd, fighter.gd, combat_animator.gd,
 ##             pose_layer.gd); motion is owned by fight-motion-31 from 19 Nov, these stay as they were
 ##   fl_env    the street's paving: less repetition, fewer dark decals (street_real.gd FL_*)
+## scene-32 (17 Dec 2026, Subomi on the look clip: "the quality of the characters AND the environments still looks crappy"):
+## one key, "sc32", on high only (mid and low unchanged): the side key and real shade (sc_preset), the grade table on top
+## of the base one (sc_grade), the dressed band round the fight (place_dress.gd _sc_ring) and, with "sc_post", the 2D
+## sharpen + vignette under the HUD (scene_post.gd). Off: look {"sc32": false, "sc_post": false}; each part has its own
+## "sc_*" key. Presentation only: nothing in the fight's rules reads any of it.
 const FL_PARTS: Array[String] = ["fl_light", "fl_mat", "fl_fx", "fl_cam", "fl_weapon", "fl_motion", "fl_env"]
 ## deg the fight camera's heading turns off the street (build 30: 0), a modest turn so the hero and the Guardian read side
 ## by side rather than the hero's back; positive puts the ally's casting spot (fight.gd _tick_ally: behind the hero, to
@@ -148,6 +153,16 @@ const FL_AMBIENT: Color = Color(0.62, 0.66, 0.78)    # the shade: a cool, less v
 const FL_GROUND_K: Dictionary = {"golden": 0.52, "day": 0.55, "dusk": 0.66, "night": 0.9}
 const FL_BLOOM_K: float = 0.6             # the cheap bloom's strength (the warm haze over everything)
 static var _fl_presets: Dictionary = {}
+## scene-32 defaults (look "sc32", high tier); each one a look key "sc_<name>" for the A/B
+## (tuned on the farm at the phone's high-tier path, quality "device": scale 1, MSAA 4x; Trafalgar, golden, seed 11)
+const SC_KEY_K: float = 1.3          # the key's energy over the preset's
+const SC_AMB_K: float = 0.95         # the flat sky fill (the shade is mostly the side key's own fall-off)
+const SC_SHADE_K: float = 1.0
+const SC_KEY_WARM: float = 1.0       # the key a little warmer (golden hour)
+const SC_SHADOW_OPACITY: float = 0.8 # the fighters' cast shadows read as shadows, not grey smudges (0.65)
+const SC_EXPOSURE: float = 1.1
+const SC_KEY_YAW: float = -60.0      # the sun from the camera's left side, ~60 deg off its axis (fl31: behind the shoulder,
+                                     # -25): faces and the facade stay lit, bodies get a lit and a shade side, long shadows
 
 
 static func tier_of(cfg: Dictionary) -> String:
@@ -302,6 +317,68 @@ const FL_GRADE_CONTRAST: float = 0.12
 static var _fl_grades: Dictionary = {}
 
 
+## scene-32 (sc_grade): on top of the table in use, in display space (the table's input is the tonemapped picture):
+## an S-curve round SC_PIVOT (true darks in the shade, the mid tones kept), the shade a little cool and the light a little
+## warm (split tone), and the brightest, least saturated tones (pale paving, white stone) pulled down a touch so the
+## frame stops reading washed; saturation kept in the mid tones. Built once a run (33^3 points), cached per look.
+const SC_CONTRAST: float = 0.22
+const SC_PIVOT: float = 0.42
+const SC_SPLIT: float = 0.05
+const SC_HI_TAME: float = 0.08
+const SC_SAT: float = 1.12
+static var _sc_grades: Dictionary = {}
+
+
+static func sc_grade(src: Texture3D, l: Dictionary) -> Texture3D:
+	var key: String = "%s|%s|%s|%s|%s|%s" % [str(src.get_rid()), l.get("sc_contrast", SC_CONTRAST), l.get("sc_pivot", SC_PIVOT),
+		l.get("sc_split", SC_SPLIT), l.get("sc_hi_tame", SC_HI_TAME), l.get("sc_sat", SC_SAT)]
+	if _sc_grades.has(key):
+		return _sc_grades[key]
+	var slices: Array[Image] = src.get_data()
+	if slices.is_empty():
+		return src
+	var k := [float(l.get("sc_contrast", SC_CONTRAST)), float(l.get("sc_pivot", SC_PIVOT)), float(l.get("sc_split", SC_SPLIT)),
+		float(l.get("sc_hi_tame", SC_HI_TAME)), float(l.get("sc_sat", SC_SAT))]
+	var out: Array[Image] = []
+	for b in slices.size():
+		var im: Image = slices[b].duplicate()
+		im.convert(Image.FORMAT_RGB8)
+		for y in im.get_height():
+			for x in im.get_width():
+				im.set_pixel(x, y, sc_grade_color(im.get_pixel(x, y), k))
+		out.append(im)
+	var t := ImageTexture3D.new()
+	if t.create(Image.FORMAT_RGB8, slices[0].get_width(), slices[0].get_height(), slices.size(), false, out) != OK:
+		return src
+	_sc_grades[key] = t
+	return t
+
+
+static func sc_grade_color(c: Color, k: Array) -> Color:
+	var con: float = k[0]
+	var piv: float = k[1]
+	var l0: float = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
+	# S-curve on luminance: a smooth contrast round the pivot, ends fixed (0 -> 0, 1 -> 1)
+	var l1: float = l0 + con * (l0 - piv) * (1.0 - pow(absf(2.0 * l0 - 1.0), 2.0))
+	# the brightest, low-saturation tones down a touch
+	var mx: float = maxf(c.r, maxf(c.g, c.b))
+	var mn: float = minf(c.r, minf(c.g, c.b))
+	var sat0: float = (mx - mn) / maxf(mx, 1e-4)
+	l1 -= float(k[3]) * smoothstep(0.62, 0.95, l0) * (1.0 - smoothstep(0.1, 0.35, sat0))
+	l1 = clampf(l1, 0.0, 1.0)
+	var g: float = l1 / maxf(l0, 1e-4)
+	var o := Color(c.r * g, c.g * g, c.b * g)
+	# split tone: shade cool, light warm (luminance kept)
+	var sp: float = k[2]
+	var w: float = smoothstep(0.15, 0.75, l1) * 2.0 - 1.0
+	o = Color(o.r * (1.0 + sp * w), o.g, o.b * (1.0 - sp * w))
+	# saturation round the luminance, mid tones only
+	var ls: float = o.r * 0.2126 + o.g * 0.7152 + o.b * 0.0722
+	var s: float = lerpf(1.0, float(k[4]), 1.0 - pow(absf(2.0 * ls - 1.0), 2.0))
+	o = Color(ls + (o.r - ls) * s, ls + (o.g - ls) * s, ls + (o.b - ls) * s)
+	return Color(clampf(o.r, 0.0, 1.0), clampf(o.g, 0.0, 1.0), clampf(o.b, 0.0, 1.0))
+
+
 static func fl_grade(src: Texture3D) -> Texture3D:
 	if _fl_grades.has(src):
 		return _fl_grades[src]
@@ -408,9 +485,31 @@ static func set_hemi(sm: ShaderMaterial, l: Dictionary) -> void:
 
 ## The look's time-of-day preset (TIMES), "dusk" unless the look says "day".
 static func time_preset(l: Dictionary) -> Dictionary:
+	var tp: Dictionary
 	if bool(l.get("fl_light", false)):
-		return fl_preset(str(l.get("time", "golden")))
-	return TIMES.get(str(l.get("time", "golden")), TIMES["golden"])
+		tp = fl_preset(str(l.get("time", "golden")))
+	else:
+		tp = TIMES.get(str(l.get("time", "golden")), TIMES["golden"])
+	if bool(l.get("sc32", false)):
+		tp = sc_preset(tp, l)
+	return tp
+
+
+## scene-32 (17 Dec 2026, "the characters AND the environments still look crappy"): the high tier's light. A key that
+## models (stronger, warmer) over a shade that is really shade (less sky fill, cooler), so the fighters, the paving and
+## the walls each have a lit side and a dark side; every number from the look ("sc_*") for the A/B.
+static func sc_preset(src: Dictionary, l: Dictionary) -> Dictionary:
+	var tp: Dictionary = src.duplicate()
+	tp["key_energy"] = float(tp["key_energy"]) * float(l.get("sc_key_k", SC_KEY_K))
+	tp["ambient_energy"] = float(tp["ambient_energy"]) * float(l.get("sc_amb_k", SC_AMB_K))
+	var sk: float = float(l.get("sc_shade_k", SC_SHADE_K))
+	var sh: Color = tp["shade"]
+	tp["shade"] = Color(sh.r * sk, sh.g * sk, sh.b * sk * 1.04, 1.0)
+	var kc: Color = tp["key_color"]
+	var kw: float = float(l.get("sc_key_warm", SC_KEY_WARM))
+	tp["key_color"] = Color(kc.r, kc.g * (1.0 - 0.06 * kw), kc.b * (1.0 - 0.16 * kw), 1.0)
+	tp["exposure"] = float(tp["exposure"]) * float(l.get("sc_exposure", SC_EXPOSURE))
+	return tp
 
 
 ## The direction the key light travels (world space), for the fighters' rim. look-world: the elevation is
@@ -430,6 +529,9 @@ func build(cfg: Dictionary) -> void:
 				cfg["_lat"] = float(o["lat"])
 				cfg["_lng"] = float(o["lng"])
 	look = look_opts(cfg)
+	var cl0: Dictionary = cfg.get("look", {}) if cfg.get("look", {}) is Dictionary else {}
+	if bool(look.get("sc32", false)) and not cl0.has("key_yaw") and look.has("key_yaw"):
+		look["key_yaw"] = SC_KEY_YAW
 	fl_apply(look, cfg)
 	LookReal.lc = bool(look.get("fid_lightcam", false))    # fid29-lightcam: the fighters' cubes under the real sky
 	var tp: Dictionary = time_preset(look)
@@ -506,7 +608,11 @@ func build(cfg: Dictionary) -> void:
 		env.fog_sun_scatter = float(tp["fog_scatter"])   # look-world: the art direction's sun scatter
 		env.fog_density = 1.0
 		env.fog_depth_begin = maxf(FOG_BEGIN, float(cfg.get("cam_dist", 21.0)) + 25.0)
+		if bool(look.get("sc32", false)) and look.has("sc_fog_begin"):
+			env.fog_depth_begin = float(look["sc_fog_begin"])
 		env.fog_depth_end = FOG_END_PLACE if place_mode else FOG_END_STREET
+		if bool(look.get("sc32", false)) and look.has("sc_fog_end"):
+			env.fog_depth_end = float(look["sc_fog_end"])
 		env.fog_depth_curve = float(tp["fog_curve"])
 		env.fog_sky_affect = 0.0       # the sky draws its own horizon band in the fog colour
 	if bool(look["glow"]):
@@ -538,6 +644,8 @@ func build(cfg: Dictionary) -> void:
 			lut = LookReal.lut_for(grade)
 		if lut != null and bool(look.get("fl_light", false)):
 			lut = fl_grade(lut)   # fight-look-31: the same table, neutral and a little cool
+		if lut != null and bool(look.get("sc32", false)) and bool(look.get("sc_grade", true)):
+			lut = sc_grade(lut, look)   # scene-32: contrast, split tone, the bright paving tamed
 		if lut != null:
 			env.adjustment_enabled = true
 			env.adjustment_color_correction = lut
@@ -571,6 +679,8 @@ func build(cfg: Dictionary) -> void:
 		sun.directional_shadow_max_distance = 35.0    # look-world: tokens world.time.*.shadow
 		sun.shadow_blur = 2.0
 		sun.shadow_opacity = 0.5 if str(look["time"]) == "dusk" else 0.65
+		if bool(look.get("sc32", false)):
+			sun.shadow_opacity = float(look.get("sc_shadow_opacity", SC_SHADOW_OPACITY))
 		if bool(look.get("soft_shadows", false)):
 			# realism round 2: the renderer's 13-tap soft filter and a wider blur (the edges were stepped)
 			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
