@@ -83,6 +83,14 @@ const SOFT_LOCK: float = 4.5             # face the boss on a swing if it is thi
 const GUARD_TAKE: float = 0.2            # a blocked hit does 20%
 const GUARD_SPEED: float = 0.35
 const PARRY_WINDOW: float = 0.22         # guard raised this long (or less) before the hit = parry
+# react-17dec (presentation): reactions on the attacker's authored contact frame; light recoil 0.6 -> 0.8, x1.3 on the
+# Guardian's armoured blows (windup or mid-swing), and a short reaction to light blows in its recovery
+const REACT_AT_CONTACT: bool = true
+const REACT_WAIT_MAX: float = 0.25
+const REACT_LIGHT: float = 0.8
+const REACT_ARMOUR: float = 1.3
+const REACT_ENEMY_LIGHT: float = 0.22
+const REACT_UNTIMED: Array[String] = ["bolt", "shoot", "rain", "whirl", "move"]
 const PARRY_STAGGER: float = 1.6         # the boss reels; it takes STAGGER_TAKE damage meanwhile
 const STAGGER_TAKE: float = 1.5
 const DODGE_LEN: float = 0.36
@@ -276,6 +284,8 @@ var _guard_wanted: bool = false
 var _skill_buffer: int = -1
 var _skill_buffer_t: float = 0.0
 var _hitstop: float = 0.0
+var _react_q: Array = []                  # react-17dec: reactions waiting for their strike's contact frame
+var _struck_area: HitArea = null          # react-17dec: the hitbox whose hit _apply_hit is handling
 
 # boss
 var _enemy_state: String = "approach"
@@ -2139,6 +2149,8 @@ func _process(dt: float) -> void:
 			var to_e: Vector3 = _flat(enemy.position - hero.position)
 			if to_e.length() > 0.3:
 				hero.face_yaw = atan2(to_e.x, to_e.z)
+	if not _react_q.is_empty():
+		_tick_react_q(dt)
 	for f: FighterScript in fighters:
 		f.anim_freeze = frozen
 		# realism round 2 (presentation): wound up while a living opponent stands within reach
@@ -2836,7 +2848,9 @@ func _on_struck(target: Node3D, area: Area3D) -> void:
 	var dst := target as FighterScript
 	if dst == null or src == null or dst.dead or state != "fighting":
 		return
+	_struck_area = area as HitArea
 	_apply_hit(src, dst, info)
+	_struck_area = null
 
 
 func _apply_hit(src: FighterScript, dst: FighterScript, info: Dictionary) -> void:
@@ -2895,8 +2909,18 @@ func _apply_hit(src: FighterScript, dst: FighterScript, info: Dictionary) -> voi
 	if left > 0:
 		_take(dst, left, src, crit)
 	# feedback
-	dst.flash(0.95 if crit else (0.82 if heavy else 0.68))   # cq 013: a short white pop that keeps the body readable (pass 2: held through the stop)
-	dst.hurt_pop(away, 1.4 if crit else (1.0 if heavy else 0.6))   # fight-anim: + the recoil away from the blow
+	# react-17dec (presentation): the flash, the recoil and the reaction clip land on the attacker's authored contact
+	# frame, not on the hitbox's first overlap (median 67 ms early, p10 167 ms early), and a light blow recoils harder
+	# (perception: under-reaction reads worse than over-reaction; the Guardian's armoured blows get a stronger recoil)
+	var rk: float = 1.4 if crit else (1.0 if heavy else REACT_LIGHT)
+	if dst == enemy and (_enemy_state == "windup" or dst.anim.busy_action()):
+		rk *= REACT_ARMOUR
+	var fl_k: float = 0.95 if crit else (0.82 if heavy else 0.68)
+	var present: Array[Callable] = [func() -> void:
+		if dst.dead:
+			return
+		dst.flash(fl_k)   # cq 013: a short white pop that keeps the body readable (pass 2: held through the stop)
+		dst.hurt_pop(away, rk)]   # fight-anim: + the recoil away from the blow
 	var kb: float = float(info.get("kb", 0.3))
 	if dst == enemy:
 		kb *= 0.45   # the boss is heavy
@@ -2950,8 +2974,7 @@ func _apply_hit(src: FighterScript, dst: FighterScript, info: Dictionary) -> voi
 	if crit:
 		stats["crits"] = int(stats["crits"]) + 1
 		sfx.crit()
-	if left > 0 and AnimLib.readable_now():
-		dst.hit_size(left, heavy, crit)   # anim-readable: the reaction sized to the blow (presentation)
+	var sized: bool = left > 0 and AnimLib.readable_now()
 	if dst == hero and left > 0:
 		hud.hurt()
 		_shake_cam(0.14, 0.2)
@@ -2962,11 +2985,28 @@ func _apply_hit(src: FighterScript, dst: FighterScript, info: Dictionary) -> voi
 			_action = "hit"
 			_act_t = 0.0
 			_act_len = 0.28
-			hero.act("hit", 0.28)
+			present.append(func() -> void:
+				if sized:
+					hero.hit_size(left, heavy, crit)   # anim-readable: the reaction sized to the blow (presentation)
+				if not hero.dead and _action == "hit":
+					hero.act("hit", 0.28))
 	elif dst == ally and left > 0 and not ally.dead:
-		ally.react_hit(0.28)   # fight-anim: not over its own bolt cast (the recoil shows it)
-	elif dst == enemy and (heavy or crit) and _enemy_state != "windup":
-		enemy.react_hit(0.3)   # fight-anim: not over its swing's recovery (the recoil shows it)
+		present.append(func() -> void:
+			if sized:
+				ally.hit_size(left, heavy, crit)
+			if not ally.dead:
+				ally.react_hit(0.28))   # fight-anim: not over its own bolt cast (the recoil shows it)
+	elif dst == enemy and _enemy_state != "windup" and (heavy or crit or (left > 0 and _enemy_state == "recover")):
+		# react-17dec: a light blow in the Guardian's recovery shows a short reaction too (it stood still before)
+		var rl: float = 0.3 if heavy or crit else REACT_ENEMY_LIGHT
+		present.append(func() -> void:
+			if sized:
+				enemy.hit_size(left, heavy, crit)
+			if not enemy.dead:
+				enemy.react_hit(rl))   # fight-anim: not over its swing's recovery (the recoil shows it)
+	# only the Guardian's reactions wait: the hero and the ally are shoved at once by the knockback (game physics), and a
+	# body shoved while its reaction waits pops (measured: idle lean pops on Guardian heavies, which already land on time)
+	_react_at_contact(src if dst == enemy else null, present, str(info.get("kind", "")))
 	if dst == enemy and info.has("stagger") and not enemy.dead:
 		_stagger_enemy(float(info["stagger"]), false)
 	if dst.hp <= 0 and not dst.dead:
@@ -2983,6 +3023,46 @@ func _apply_hit(src: FighterScript, dst: FighterScript, info: Dictionary) -> voi
 			_ko_begin("hero_ko", hero)
 		if dst == ally:
 			_update_players()
+
+
+## react-17dec (presentation only): runs `calls` when `src`'s strike reaches its authored contact (anim _warp[3]),
+## at once when the strike is already past it, is not a timed strike, or the contact is more than REACT_WAIT_MAX away.
+## Damage, knockback, hit-stop and the game's own states stay on the hitbox's clock.
+func _react_at_contact(src: FighterScript, calls: Array[Callable], kind: String) -> void:
+	var a: Variant = src.anim if src != null else null
+	var h: HitArea = _struck_area
+	# timed strikes only (a bolt, a shot, the rain and the whirl's spin have no one contact frame), and only while the
+	# strike that opened the hitbox still plays (the hero's melee hitbox stays open across a combo step, and the arc it
+	# sweeps is the current step's, so a melee hit waits for the current step's contact)
+	if a != null and REACT_AT_CONTACT and bool(cfg.get("react_contact", true)) and not kind in REACT_UNTIMED \
+			and h != null and (kind == "melee" or (h.st_open == str(a.get("state")) and float(a.get("t")) >= h.t_open)):
+		var w: Array = a.get("_warp")
+		if w.size() > 3:
+			var ha: float = float(w[3])
+			var t: float = float(a.get("t"))
+			if ha > 0.02 and t < ha and ha - t <= REACT_WAIT_MAX:
+				_react_q.append({"src": src, "st": str(a.get("state")), "at": ha, "wait": 0.0, "calls": calls})
+				return
+	for c: Callable in calls:
+		c.call()
+
+
+func _tick_react_q(dt: float) -> void:
+	var i: int = 0
+	while i < _react_q.size():
+		var q: Dictionary = _react_q[i]
+		var src: FighterScript = q["src"]
+		q["wait"] = float(q["wait"]) + dt
+		var go: bool = src == null or not is_instance_valid(src) or src.dead or float(q["wait"]) >= REACT_WAIT_MAX + 0.1
+		if not go:
+			var a: Variant = src.anim
+			go = str(a.get("state")) != str(q["st"]) or float(a.get("t")) >= float(q["at"])
+		if go:
+			_react_q.remove_at(i)
+			for c: Callable in (q["calls"] as Array):
+				(c as Callable).call()
+		else:
+			i += 1
 
 
 func _take(dst: FighterScript, amount: int, src: FighterScript, _crit: bool) -> void:

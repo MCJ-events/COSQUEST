@@ -41,6 +41,16 @@ func open(i: Dictionary) -> void:
 	info = i
 	_hit.clear()
 	active = true
+	# react-17dec (presentation): which strike opened this hitbox, so its victims' reactions wait for that strike's
+	# authored contact and never for a later one's
+	var src: Variant = i.get("src")
+	var a: Variant = src.get("anim") if src is Object else null
+	st_open = str(a.get("state")) if a != null else ""
+	t_open = float(a.get("t")) if a != null else -1.0
+
+
+var st_open: String = ""
+var t_open: float = -1.0
 
 
 func close() -> void:
