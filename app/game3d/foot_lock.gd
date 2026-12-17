@@ -37,6 +37,7 @@ const DOWN_REL: float = 0.045      # m at size 1: ... or this close to the floor
 const FLOOR_CREEP: float = 0.20    # m/s at size 1: how fast a foot's learnt floor rises again (one dip is forgotten in a quarter of a second)
 const FLOOR_MAX: float = 0.12      # m at size 1: a foot higher than this over its rest height is never "down"
 const HIP_DROP_MAX: float = 0.14   # m at size 1: the most the hips sink to let a planted leg reach
+const KNEE_CLEAR: float = 0.06     # forge-real: a knee this far off the clip's hip-to-ankle line (x thigh) has a clear side
 const HIP_RISE: float = 0.5        # m/s at size 1: how fast they come back up
 # round 3: a standing fighter stands. While it is not walking or running, a pin that is off by less
 # than STAND_ABSORB is never stepped away: the hips shift over the feet (a slow weight shift) and
@@ -397,7 +398,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 		if ww2 <= 0.001:
 			continue
 		var foot2: int = l["foot"]
-		_solve(sk, int(l["up"]), int(l["lo"]), foot2, inv * (l["goal_w"] as Vector3))
+		_solve(sk, int(l["up"]), int(l["lo"]), foot2, inv * (l["goal_w"] as Vector3), l)
 		# the foot keeps the heading it was planted with (no pivot on the spot)
 		var g2: Transform3D = l["g0"]
 		var gf: Transform3D = sk.get_bone_global_pose(foot2)
@@ -424,7 +425,7 @@ func repin(sk: Skeleton3D) -> void:
 		if not bool(l["pinned"]) and float(l["step_t"]) < 0.0:
 			continue   # a dropped pin easing off (a spin, a dash): the follower's smoothed leg is shown as it is
 		var foot: int = l["foot"]
-		_solve(sk, int(l["up"]), int(l["lo"]), foot, l["goal_s"])
+		_solve(sk, int(l["up"]), int(l["lo"]), foot, l["goal_s"], l)
 		# the foot back on its planted orientation, as a local rotation under the re-solved shin (written as a global
 		# pose it flipped half a turn on some frames)
 		var par: int = sk.get_bone_parent(foot)
@@ -446,7 +447,7 @@ func _heading(sk: Skeleton3D, xf: Transform3D, l: Dictionary) -> float:
 
 
 ## Two-bone IK in skeleton space: the ankle to `goal`, the knee kept on the side it bends to.
-func _solve(sk: Skeleton3D, up: int, lo: int, foot: int, goal: Vector3) -> void:
+func _solve(sk: Skeleton3D, up: int, lo: int, foot: int, goal: Vector3, l: Dictionary = {}) -> void:
 	var ga: Transform3D = sk.get_bone_global_pose(up)
 	var gb: Transform3D = sk.get_bone_global_pose(lo)
 	var gc: Transform3D = sk.get_bone_global_pose(foot)
@@ -462,10 +463,22 @@ func _solve(sk: Skeleton3D, up: int, lo: int, foot: int, goal: Vector3) -> void:
 	if to.length_squared() < 1e-10:
 		return
 	var dir: Vector3 = to.normalized()
-	# the knee's side: what the clip's knee has, taken square to the new hip-to-ankle line
-	var bend: Vector3 = (b - a) - dir * (b - a).dot(dir)
-	if bend.length_squared() < 1e-8:
-		bend = (ga.basis.z - dir * ga.basis.z.dot(dir))
+	# the knee's side: what the clip's knee has, measured against the clip's OWN hip-to-ankle line, then taken square
+	# to the new one (forge-real 15 Dec). Measured against the new line, a nearly straight clip knee landed "behind" it
+	# whenever the pin held the ankle ahead of the clip's, and the knee bent backwards for a frame or two (the probe's
+	# 60 to 135 degree leg pops on Forge characters). Where the clip's leg is nearly straight its side is noise, so the
+	# leg keeps the side it last had clearly bent.
+	var cdir: Vector3 = (c - a).normalized() if (c - a).length_squared() > 1e-10 else dir
+	var side0: Vector3 = (b - a) - cdir * (b - a).dot(cdir)
+	if side0.length() > KNEE_CLEAR * l1:
+		side0 = side0.normalized()
+		if l.size() > 0:
+			l["knee_side"] = side0
+	elif l.has("knee_side"):
+		side0 = l["knee_side"]
+	elif side0.length_squared() < 1e-8:
+		side0 = ga.basis.z
+	var bend: Vector3 = side0 - dir * side0.dot(dir)
 	if bend.length_squared() < 1e-10:
 		return
 	bend = bend.normalized()
